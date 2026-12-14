@@ -4,6 +4,8 @@
 
 設計架構、程式碼解析及期末展示截圖位置請參閱 [期末專案報告](./report.md)。
 
+<div style="page-break-before: always;"></div>
+
 ## 開始使用
 
 選擇一種執行方式：
@@ -21,6 +23,8 @@ cd "$HOME/robot-lease-system"
 
 也可從 GitHub 的 **Code → Download ZIP** 下載並解壓縮。以下指令假設專案放在 `~/robot-lease-system`；若位置不同，請將每次 `cd` 的路徑改成自己的專案根目錄（包含 `Makefile` 的目錄）。所有指令都在 Linux/WSL Bash 執行，僅複製程式碼區塊，不要複製終端機提示字元或輸出。
 
+<div style="page-break-before: always;"></div>
+
 ## 功能與架構
 
 - **分區車隊**：預設 100 台虛擬機器人分為 10 區，每區 10 台，在區內桌旁模擬送餐，並使用所屬區域的兩座充電樁。
@@ -31,6 +35,8 @@ cd "$HOME/robot-lease-system"
 
 此專案是軟體模擬，不含實際訂單、實體機器人或物理模擬；避障與讓行無法保證所有擁塞都能自動解除。區域限制由車隊模擬器執行，並非 Server 對所有 Client 的授權限制。
 
+<div style="page-break-before: always;"></div>
+
 ## 專案目錄
 
 | 目錄 | 內容 |
@@ -39,6 +45,8 @@ cd "$HOME/robot-lease-system"
 | [part2_stress_client](./part2_stress_client/) | pthread 壓測 Client |
 | [part3_ros2_visualization](./part3_ros2_visualization/) | 車隊模擬器、Visualizer、RViz 面板與設定 |
 | [docker](./docker/) | Dockerfile 與 Compose 設定 |
+
+<div style="page-break-before: always;"></div>
 
 ## 自訂協定 LSv1
 
@@ -74,6 +82,8 @@ CRC 覆蓋 Header 前 16 bytes 與完整 Payload（不含 checksum 欄位）。B
 HMAC 負責逐機器人身分與權限，TLS 1.3 負責傳輸加密；兩者用途不同。需自行保護 TLS 私鑰並使用受信任 CA。Server 預設只監聽 loopback，若跨主機部署仍應限制網路存取。
 
 Docker 環境的憑證輪替方式見 [Docker 容器化部署指南](./Docker容器化部署指南.md)。
+
+<div style="page-break-before: always;"></div>
 
 ## 建置與執行（Ubuntu 24.04 + ROS 2 Jazzy）
 
@@ -183,14 +193,19 @@ RViz 左側 `網路租約控制台` 可查詢伺服器快照、手動操作租�
 
 雙層除錯：`LEASE_DEBUG_BUILD=ON`（預設）時 Debug 巨集會編入 `.so`；`LEASE_LOG_LEVEL=error|warn|info|debug` 控制執行期輸出等級。若設定 CMake `-DLEASE_DEBUG_BUILD=OFF`，`LS_DEBUG` 呼叫會在編譯期移除。
 
+<div style="page-break-before: always;"></div>
+
 ## Docker 部署
 
 Docker 方式不需在宿主機安裝 ROS 2；使用 RViz 時仍需可用的 X11 或 WSLg 圖形環境。首次設定、啟動、憑證掛載及常見錯誤處理請參閱 [Docker 容器化部署指南](./Docker容器化部署指南.md)。Compose 預設使用 `7077`，不需另行啟動本機 Server。
 
+<div style="page-break-before: always;"></div>
+
 ## 團隊分工
 
-| 成員 | 負責模組 |
-|---|---|
-| 待填 | 協定、共用函式庫與 Server |
-| 待填 | 多執行緒壓測 Client |
-| 待填 | ROS 2 車隊模擬與視覺化 |
+| 成員 | 學號 | 班級 | 分工 |
+|---|---|---|---|
+| 唐于田 | 115C75020 | 資安碩一 | Server 與 Client 說明：通訊協定、加密 |
+| 高胤宸 | 115C75010 | 資安碩一 | Server 與 Client 說明：通訊協定、加密 |
+| 李冠伯 | 115C75034 | 資安碩一 | 系統設計說明：ROS 2、RViz、系統與介面設計 |
+| 陳思宥 | 115C75027 | 資安碩一 | 測試說明：壓力測試、斷線重連等 |

@@ -6,10 +6,12 @@
 |---|---|
 | 課程、組別 | 待填 |
 | 專案名稱 | 多機器人充電樁與關鍵通道租約排程系統 |
-| 組員與學號 | 待填 |
+| 組員與學號 | 唐于田（115C75020）、高胤宸（115C75010）、李冠伯（115C75034）、陳思宥（115C75027）；皆為資安碩一 |
 | GitHub Repository | https://github.com/ZipkxLee/robot-lease-system |
 | 報告日期 | 待填 |
 | 使用環境 | 待填：作業系統、CPU、記憶體、ROS 2、Docker 版本 |
+
+<div style="page-break-before: always;"></div>
 
 ## 1. 專案目標與應用情境
 
@@ -27,6 +29,8 @@
 
 **範圍限制：**送餐為虛擬位置與停靠行為，沒有真實訂單、餐點載運、實體機器人、感測器或物理模擬；RViz 畫面不是實際餐廳設備。避障與讓行可以降低擁塞，但不保證所有路況都能解除僵持。
 
+<div style="page-break-before: always;"></div>
+
 ## 2. 期末規範與實作對照
 
 | 規範 | 本專案設計 | 主要依據 |
@@ -39,10 +43,12 @@
 | 實際業務邏輯 | 充電樁、通道租約與機器人狀態管理 | [server.c](./part1_server_common/src/server/server.c) |
 | 安全機制 | TLS 1.3、HMAC-SHA-256 雙向驗證、CRC 與憑證權限 | [tls.c](./part1_server_common/src/common/tls.c)、[auth.c](./part1_server_common/src/common/auth.c) |
 | 可靠性機制 | Heartbeat、重新連線、請求逾時、租約 TTL、正常關閉 | [server.c](./part1_server_common/src/server/server.c)、[車隊模擬器](./part3_ros2_visualization/lease_rviz/src/lease_rviz_fleet_simulator.cpp) |
-| 團隊分工、GitHub 與建置 | 原始碼分三個工作區，使用 CMake、Make、colcon；分工與 GitHub 待填實際資訊 | [README](./README.md)、[Makefile](./Makefile) |
+| 團隊分工、GitHub 與建置 | 原始碼分三個工作區，使用 CMake、Make、colcon；團隊分工及儲存庫資訊見文件 | [README](./README.md)、[Makefile](./Makefile) |
 | 安全及可靠性執行截圖 | 本報告第 10 節保留圖片位置 | **待自行執行與補圖** |
 
-本表描述程式設計與驗證方法，不等同保證所有環境均已通過測試。提交前仍須填寫實際組員、GitHub 網址、測試結果與執行截圖。
+本表描述程式設計與驗證方法，不等同保證所有環境均已通過測試。提交前仍須填寫實際測試結果與執行截圖。
+
+<div style="page-break-before: always;"></div>
 
 ## 3. 整體系統設計
 
@@ -82,13 +88,16 @@ Server 的狀態是權威資料來源；Visualizer **定期查詢**快照，不�
 | [part3_ros2_visualization](./part3_ros2_visualization/) | `lease_rviz/`、`rviz/` | 車隊與地圖模擬、路徑規劃、避障、Visualizer、RViz 面板 |
 | 共用建置與部署 | [CMakeLists.txt](./CMakeLists.txt)、[Makefile](./Makefile)、[docker](./docker/) | C 與 ROS 2 建置、測試及 Compose 部署 |
 
-下表請依實際貢獻填寫，不能用資料夾規劃取代真實 Git 紀錄：
+團隊分工如下，說明與測試工作可跨越上述工作區；GitHub Commit／PR 以實際歷史為準：
 
-| 組員／學號 | 負責功能 | 實際貢獻與 Commit／PR |
-|---|---|---|
-| 待填 | 待填 | 待填 |
-| 待填 | 待填 | 待填 |
-| 待填 | 待填 | 待填 |
+| 組員 | 學號 | 班級 | 分工 |
+|---|---|---|---|
+| 唐于田 | 115C75020 | 資安碩一 | Server 與 Client 說明：通訊協定、加密 |
+| 高胤宸 | 115C75010 | 資安碩一 | Server 與 Client 說明：通訊協定、加密 |
+| 李冠伯 | 115C75034 | 資安碩一 | 系統設計說明：ROS 2、RViz、系統與介面設計 |
+| 陳思宥 | 115C75027 | 資安碩一 | 測試說明：壓力測試、斷線重連等 |
+
+<div style="page-break-before: always;"></div>
 
 ## 4. 第一區：共用函式庫、自訂協定與 Server
 
@@ -230,6 +239,8 @@ Master 建立監聽 Socket，每次接受連線後建立 Worker；Worker 進行 
 
 車隊每 2 秒送 Heartbeat、每 500 ms 回報狀態，持有租約時每 10 秒續租，預設 TTL 為 30 秒。連線失敗會重新建立連線並認證；伺服器可在後續處理中回收已過期租約。逾時與重連降低故障影響，但不保證網路持續可用。
 
+<div style="page-break-before: always;"></div>
+
 ## 5. 第二區：多執行緒壓測 Client
 
 ### 5.1 並行方式與請求流程
@@ -269,6 +280,8 @@ Master 建立監聽 Socket，每次接受連線後建立 Worker；Worker 進行 
 ```
 
 測試前應記錄執行環境、執行緒數、循環數、服務負載與重複次數。可依 [README](./README.md) 執行 `--threads 100 --iterations 10`；若增加執行緒，須配置相應憑證並避免與車隊 ID 衝突。此報告不虛構 throughput 或 latency 數值，應以實測輸出填入第 10 節。
+
+<div style="page-break-before: always;"></div>
 
 ## 6. 第三區：ROS 2 車隊模擬與 RViz
 
@@ -361,6 +374,8 @@ constexpr double kLowBatteryPercent = 40.0;
 
 命令值分別為 `1=手動關機`、`2=重啟`、`3=救援重置`。送出訊息只表示控制端已發布，仍應觀察後續狀態確認處理結果。
 
+<div style="page-break-before: always;"></div>
+
 ## 7. 典型操作時序
 
 ### 7.1 充電樁租約
@@ -386,6 +401,8 @@ constexpr double kLowBatteryPercent = 40.0;
 
 跨越中央受控區前，機器人移至通道入口並申請該通道；成功後穿越、離開出口並釋放。每條通道最多五份租約，實際同時移動數還受到幾何空間與 0.60 公尺安全間距限制。未進入中央受控區的同側直達送餐不需該通道租約。
 
+<div style="page-break-before: always;"></div>
+
 ## 8. 建置與 Docker 部署設計
 
 - **本機建置**：`make ros` 先建置 C 程式與動態函式庫，再以 colcon 建置 ROS 套件。詳細依賴、憑證及啟動順序見 [README](./README.md)。
@@ -393,6 +410,8 @@ constexpr double kLowBatteryPercent = 40.0;
 - **Compose 角色**：[docker-compose.yml](./docker/docker-compose.yml) 定義 `lease-server`、`lease-rviz-fleet` 與按需啟動的 `lease-client-bench`。Server 健康檢查成功後才啟動車隊服務。
 - **埠號與 GUI**：Compose 預設以 host networking 使用 `127.0.0.1:7077`，RViz 透過 X11／WSLg 顯示；不同平台須檢查 host network 與圖形授權。
 - **憑證隔離**：各角色透過掛載取得必要憑證，TLS 私鑰與稽核資料不應提交 Git。首次設定與排錯見 [Docker 容器化部署指南](./Docker容器化部署指南.md)。
+
+<div style="page-break-before: always;"></div>
 
 ## 9. 驗證設計與結果紀錄
 
@@ -428,6 +447,8 @@ ctest --test-dir ros2_ws/build/lease_rviz -R 'fleet_map|fleet_traffic|charging_|
 | 併發壓測 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
 | 通道容量競爭 | 100 個競爭者 | 待填：OK／BUSY 數量 | 不適用 | 不適用 | 不適用 | 待填 |
 | 租約 TTL 回收 | 待填：TTL、情境 | 待填 | 不適用 | 不適用 | 待填：回收觀察時間 | 待填 |
+
+<div style="page-break-before: always;"></div>
 
 ## 10. 實作截圖與展示佐證
 
@@ -487,10 +508,12 @@ ctest --test-dir ros2_ws/build/lease_rviz -R 'fleet_map|fleet_traffic|charging_|
 
 圖片說明／結果：待填。
 
+<div style="page-break-before: always;"></div>
+
 ## 11. 限制、改進方向與結論
 
 目前版本以模擬器內部規則分配服務區；Server 的租約協定本身沒有強制每個 Client 只能使用特定區域。路徑規劃與避障是軟體模型，無法直接推論真實機器人的定位、通訊延遲或物理安全；高密度交通下也可能出現暫時無安全讓行路徑。
 
 後續可依實際需求評估：在 Server 增加區域授權、以真實訂單決定任務、以更完整的多機器人交通協調改善擁塞，或串接實體機器人及感測器。任何效能與可靠性主張仍應以可重現的測試及截圖佐證。
 
-本專案以自行設計的 LSv1 協定整合多行程 Server、共享記憶體、動態函式庫、多執行緒壓測，以及 ROS 2 車隊視覺化；租約、TTL、TLS 與 HMAC 分別處理資源競爭、失聯回收、傳輸安全和身分驗證。實際提交前請完成團隊資訊、公開儲存庫、測試紀錄與本報告截圖。
+本專案以自行設計的 LSv1 協定整合多行程 Server、共享記憶體、動態函式庫、多執行緒壓測，以及 ROS 2 車隊視覺化；租約、TTL、TLS 與 HMAC 分別處理資源競爭、失聯回收、傳輸安全和身分驗證。實際提交前請完成測試紀錄與本報告截圖。

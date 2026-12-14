@@ -2,6 +2,8 @@
 
 本文件說明如何用 Docker Compose 建置並執行 **C 語言租約 Server**、**多執行緒壓測 Client** 與 **ROS 2 Jazzy / RViz2 虛擬車隊**。宿主機不需安裝 ROS 2，但首次使用須準備憑證與圖形環境。
 
+<div style="page-break-before: always;"></div>
+
 ## 開始之前
 
 以下步驟以 **Windows + WSL2 Ubuntu + WSLg + Docker Desktop** 為例，在 WSL 的 Bash 執行；原生 Linux 可參考相同 Compose 設定，但須自行確認 Docker host network、X11 socket 與圖形授權。macOS、Wayland 直接透傳和遠端 Docker 未在此提供完整設定。
@@ -27,6 +29,8 @@
 
 ---
 
+<div style="page-break-before: always;"></div>
+
 ## 1. 容器架構設計
 
 系統採用 **單一映像檔（Single Image）搭配 Docker Compose 多服務編排** 的架構，基於官方 `ros:jazzy-ros-base` 映像檔建置，將系統拆分為三個獨立運作的容器角色：
@@ -39,6 +43,8 @@
    * 設定為 `bench` Profile，平常不隨系統常駐啟動；需要驗證 100+ 執行緒併發效能時，透過 `docker compose run` 隨時啟動並產出 Latency / Throughput 統計報告。
 
 ---
+
+<div style="page-break-before: always;"></div>
 
 ## 2. 容器化三大關鍵技術設定
 
@@ -63,6 +69,8 @@
   * Docker Desktop 的 host networking 須在設定中啟用；Desktop 與原生 Linux 的 host networking 行為並不完全相同，不能假設 WSL 內的 loopback 與容器相同。
 
 ---
+
+<div style="page-break-before: always;"></div>
 
 ## 3. 容器設定檔
 
@@ -108,6 +116,8 @@ RUN echo "source /opt/ros/jazzy/setup.bash" >> /root/.bashrc \
 以實際的 [`docker/docker-compose.yml`](./docker/docker-compose.yml) 為準。`LEASE_DOCKER_DIR` 可指定憑證與稽核目錄；`LEASE_X11_SOCKET_DIR` 可指定 X11 socket 目錄。`LEASE_LAUNCH_RVIZ=False` 可用於無 GUI 的驗證，`LEASE_ROBOT_COUNT` 可調整車隊數量。
 
 ---
+
+<div style="page-break-before: always;"></div>
 
 ## 4. 操作與驗證指令
 
@@ -218,6 +228,8 @@ docker compose -f docker/docker-compose.yml down
 此命令只停止並移除目前 Compose 專案的容器與網路，不會刪除 `$LEASE_DOCKER_DIR` 中的憑證和稽核資料。下次在相同目錄、同一組環境變數下執行 `docker compose -f docker/docker-compose.yml up -d` 可再次啟動。
 
 ---
+
+<div style="page-break-before: always;"></div>
 
 ## 5. 常見排錯（Troubleshooting）
 
