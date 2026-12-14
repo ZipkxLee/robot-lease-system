@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lease_rviz</name>
+  <version>0.1.0</version>
+  <description>RViz2 visualization for multi-robot resource leases.</description>
+  <maintainer email="student@example.com">Project Team</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <build_depend>rclcpp_action</build_depend>
+  <build_depend>nav2_msgs</build_depend>
+  <build_depend>nav_msgs</build_depend>
+  <exec_depend>rclcpp_action</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>nav2_bringup</exec_depend>
+  <exec_depend>nav2_minimal_tb3_sim</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <depend>visualization_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>rviz_common</depend>
+  <depend>pluginlib</depend>
+  <build_depend>qtbase5-dev</build_depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+    <rviz plugin="${prefix}/plugin_description.xml"/>
+  </export>
+</package>

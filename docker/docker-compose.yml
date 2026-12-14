@@ -1,0 +1,89 @@
+services:
+  lease-server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    init: true
+    network_mode: host
+    shm_size: 512mb
+    user: "${LEASE_UID:-1000}:${LEASE_GID:-1000}"
+    environment:
+      LEASE_CREDENTIALS_FILE: /run/lease/credentials.txt
+      LEASE_AUDIT_LOG: /var/lib/lease/audit.jsonl
+      LEASE_TLS_CERT: /run/tls/server.crt
+      LEASE_TLS_KEY: /run/tls/server.key
+      LEASE_LOG_LEVEL: info
+    volumes:
+      - ${LEASE_DOCKER_DIR:-.}/secrets/server:/run/lease:ro
+      - ${LEASE_DOCKER_DIR:-.}/tls/server:/run/tls:ro
+      - ${LEASE_DOCKER_DIR:-.}/data:/var/lib/lease:rw
+    command: ["./build/lease_server", "7077"]
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import socket; s=socket.create_connection(('127.0.0.1', 7077), timeout=1); s.close()"
+      interval: 2s
+      timeout: 2s
+      retries: 10
+      start_period: 5s
+
+  lease-rviz-fleet:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    init: true
+    network_mode: host
+    shm_size: 512mb
+    user: "${LEASE_UID:-1000}:${LEASE_GID:-1000}"
+    depends_on:
+      lease-server:
+        condition: service_healthy
+    environment:
+      DISPLAY: ${DISPLAY:-}
+      QT_X11_NO_MITSHM: "1"
+      HOME: /tmp
+      ROS_LOG_DIR: /tmp/lease-ros-log
+      LEASE_CREDENTIALS_FILE: /run/lease/credentials.txt
+      LEASE_TLS_CA: /run/tls/ca.crt
+    volumes:
+      - ${LEASE_X11_SOCKET_DIR:-/tmp/.X11-unix}:/tmp/.X11-unix:rw
+      - ${LEASE_DOCKER_DIR:-.}/secrets/fleet:/run/lease:ro
+      - ${LEASE_DOCKER_DIR:-.}/tls/ca:/run/tls:ro
+    command:
+      - bash
+      - -c
+      - >-
+        source /opt/ros/jazzy/setup.bash &&
+        source /workspace/ros2_ws/install/setup.bash &&
+        ros2 launch lease_rviz lease_rviz_fleet.launch.py
+        robot_count:=${LEASE_ROBOT_COUNT:-100} launch_rviz:=${LEASE_LAUNCH_RVIZ:-True}
+
+  lease-client-bench:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    init: true
+    network_mode: host
+    profiles: ["bench"]
+    user: "${LEASE_UID:-1000}:${LEASE_GID:-1000}"
+    depends_on:
+      lease-server:
+        condition: service_healthy
+    environment:
+      LEASE_CREDENTIALS_FILE: /run/lease/credentials.txt
+      LEASE_TLS_CA: /run/tls/ca.crt
+    volumes:
+      - ${LEASE_DOCKER_DIR:-.}/secrets/bench:/run/lease:ro
+      - ${LEASE_DOCKER_DIR:-.}/tls/ca:/run/tls:ro
+    command:
+      - ./build/lease_client
+      - --host
+      - 127.0.0.1
+      - --port
+      - "7077"
+      - --threads
+      - "100"
+      - --iterations
+      - "10"

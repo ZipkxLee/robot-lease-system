@@ -1,0 +1,10 @@
+<library path="lease_rviz_panel">
+  <class
+    name="lease_rviz/LeaseControlPanel"
+    type="lease_rviz::LeaseControlPanel"
+    base_class_type="rviz_common::Panel">
+    <description>
+      Control robot resource leases and inspect server state using LSv1.
+    </description>
+  </class>
+</library>

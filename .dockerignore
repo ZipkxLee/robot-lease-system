@@ -1,0 +1,12 @@
+*
+!CMakeLists.txt
+!Makefile
+!part1_server_common/
+!part1_server_common/**
+!part2_stress_client/
+!part2_stress_client/**
+!part3_ros2_visualization/
+!part3_ros2_visualization/**
+**/__pycache__/
+**/*.pyc
+**/.git/
