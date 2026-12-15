@@ -223,7 +223,12 @@ def snapshot(connection, request_id=2):
     status, robot_count, resource_count, total_requests = struct.unpack(
         "!IIIQ", response[:20]
     )
-    if status != OK or robot_count > 512 or resource_count != 35:
+    if resource_count != 37:
+        raise AssertionError(
+            f"server reported {resource_count} resources; expected 37 "
+            "(rebuild and restart Server and ROS components)"
+        )
+    if status != OK or robot_count > 512:
         raise AssertionError("invalid GET_SYSINFO response counts")
     expected = 20 + robot_count * 32 + resource_count * 16
     if expected != len(response):
@@ -273,7 +278,7 @@ def exercise_basic_flow(port):
         assert total >= 6
         assert set(resources) == {
             (resource_type, index)
-            for resource_type, count in ((1, 20), (2, 15))
+            for resource_type, count in ((1, 21), (2, 16))
             for index in range(count)
         }
         assert robots[41][0:6] == (63, 7, 1, 0, 1.25, -2.5)
@@ -323,8 +328,8 @@ def exercise_basic_flow(port):
         assert struct.unpack("!I", command(
             other, RELEASE_LEASE, 8, struct.pack("!Q", last_charger_id)
         ))[0] == OK
-        assert acquire(other, 42, 1, 20, request_id=9)[0] == INVALID
-        assert acquire(other, 42, 2, 15, request_id=10)[0] == INVALID
+        assert acquire(other, 42, 1, 21, request_id=9)[0] == INVALID
+        assert acquire(other, 42, 2, 16, request_id=10)[0] == INVALID
         last_corridor_status, last_corridor_id, _ = acquire(
             other, 42, 2, 14, request_id=11
         )
@@ -352,6 +357,51 @@ def exercise_permissions(port):
     finally:
         robot.close()
         observer.close()
+
+
+def exercise_demo_resources(port):
+    demo = connect_and_auth(port, 512)
+    robot = connect_and_auth(port, 41)
+    observer = connect_and_auth(port, 2000)
+    try:
+        for resource_type, index in ((1, 20), (2, 15)):
+            assert acquire(robot, 41, resource_type, index)[0] == FORBIDDEN
+            status, lease_id, expiry = acquire(demo, 512, resource_type, index, ttl=20)
+            assert status == OK and lease_id != 0
+            _, robots, resources = snapshot(observer)
+            assert resources[(resource_type, index)][:2] == (1, 512)
+            assert robots[512][2:4] == (resource_type, index)
+            assert robots[512][6] == lease_id
+            renewal = command(demo, RENEW_LEASE, 4, struct.pack("!QH", lease_id, 30))
+            renewal_status, renewed_expiry = struct.unpack("!IQ", renewal)
+            assert renewal_status == OK and renewed_expiry > expiry
+            assert struct.unpack("!I", command(
+                demo, RELEASE_LEASE, 5, struct.pack("!Q", lease_id)
+            ))[0] == OK
+            _, _, resources = snapshot(observer)
+            assert resources[(resource_type, index)][0] == 0
+    finally:
+        demo.close()
+        robot.close()
+        observer.close()
+
+    clients = [connect_and_auth(port, robot_id) for robot_id in range(601, 607)]
+    acquired = []
+    try:
+        assert acquire(clients[0], 601, 1, 0, request_id=3)[0] == FORBIDDEN
+        assert acquire(clients[0], 601, 2, 0, request_id=4)[0] == FORBIDDEN
+        for offset, connection in enumerate(clients[:5]):
+            status, lease_id, _ = acquire(connection, 601 + offset, 2, 15, ttl=20, request_id=5)
+            assert status == OK and lease_id
+            acquired.append((connection, lease_id))
+        assert acquire(clients[5], 606, 2, 15, request_id=3)[0] == BUSY
+    finally:
+        for connection, lease_id in acquired:
+            assert struct.unpack("!I", command(
+                connection, RELEASE_LEASE, 6, struct.pack("!Q", lease_id)
+            ))[0] == OK
+        for connection in clients:
+            connection.close()
 
 
 def exercise_ttl(port):
@@ -472,7 +522,7 @@ def exercise_all_corridors(port):
     try:
         def occupy(slot):
             corridor, position = slot
-            robot_id = 601 + corridor * 5 + position
+            robot_id = 701 + corridor * 5 + position
             connection = connect_and_auth(port, robot_id)
             try:
                 status, lease_id, _ = acquire(connection, robot_id, 2, corridor, ttl=30)
@@ -488,9 +538,9 @@ def exercise_all_corridors(port):
                          for position in range(5))
             ))
         observer = connect_and_auth(port, 2000)
-        contender = connect_and_auth(port, 676)
+        contender = connect_and_auth(port, 776)
         for corridor in range(15):
-            assert acquire(contender, 676, 2, corridor)[0] == BUSY
+            assert acquire(contender, 776, 2, corridor)[0] == BUSY
         _, robots, _ = snapshot(observer)
         for corridor in range(15):
             assert sum(1 for robot in robots.values()
@@ -654,6 +704,7 @@ def main():
 
             exercise_basic_flow(port)
             exercise_permissions(port)
+            exercise_demo_resources(port)
             exercise_ttl(port)
             exercise_bad_crc(port)
             exercise_tls_requirements(port, certificate_path)

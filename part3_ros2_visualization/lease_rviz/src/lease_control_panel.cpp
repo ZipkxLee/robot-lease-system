@@ -343,7 +343,10 @@ void populate_tables(const Result &result, QTableWidget *resources_table,
   for (size_t i = 0; i < result.resources.size(); ++i) {
     const ResourceRow &resource = result.resources[i];
     const bool charger = resource.type == 1;
-    const QString name = QString("%1-%2")
+    const bool demo = charger ? resource.index == LS_DEMO_CHARGER_INDEX
+                              : resource.index == LS_DEMO_CORRIDOR_INDEX;
+    const QString name = QString("%1%2-%3")
+        .arg(demo ? "展示" : "")
         .arg(charger ? "充電樁" : "關鍵通道")
         .arg(resource.index);
     QStringList owners;
@@ -358,7 +361,7 @@ void populate_tables(const Result &result, QTableWidget *resources_table,
         remaining.append(QString("%1 s").arg(robot.remaining_ms / 1000.0, 0, 'f', 1));
       }
     }
-    const int capacity = charger ? 1 : LS_CORRIDOR_CAPACITY;
+    const int capacity = charger || demo ? 1 : LS_CORRIDOR_CAPACITY;
     const int count = owners.size();
     resources_table->setItem(static_cast<int>(i), 0, new QTableWidgetItem(name));
     resources_table->setItem(static_cast<int>(i), 1,
@@ -426,7 +429,7 @@ LeaseControlPanel::LeaseControlPanel(QWidget *parent) : rviz_common::Panel(paren
   auto *root = new QVBoxLayout;
   auto *connection_form = new QFormLayout;
   host_ = new QLineEdit("127.0.0.1");
-  port_ = new QLineEdit("7077");
+  port_ = new QLineEdit("17077");
   credentials_file_ =
       new QLineEdit(QString::fromUtf8(qgetenv("LEASE_CREDENTIALS_FILE")));
   credentials_file_->setPlaceholderText(

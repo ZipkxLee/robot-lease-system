@@ -99,7 +99,7 @@ Visualization Manager:
       Distance: 75
       Focal Point:
         X: 0
-        Y: 0
+        Y: 2
         Z: 0
       Pitch: 0.8
       Target Frame: map

@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "lease/log.h"
 #include "lease/tls.h"
 
 #include <arpa/inet.h>
@@ -9,6 +10,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -26,6 +28,60 @@ static SSL_CTX *client_context;
 static pthread_mutex_t context_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t sessions_mutex = PTHREAD_MUTEX_INITIALIZER;
 static tls_session *sessions;
+static const char *demo_keylog_path;
+
+static int validate_demo_keylog_path(const char *path) {
+  if (!path || path[0] != '/') {
+    errno = EINVAL;
+    return -1;
+  }
+  char *parent = strdup(path);
+  if (!parent) return -1;
+  char *separator = strrchr(parent, '/');
+  if (!separator || separator == parent || !separator[1]) {
+    free(parent);
+    errno = EINVAL;
+    return -1;
+  }
+  *separator = '\0';
+  struct stat metadata;
+  int result = lstat(parent, &metadata);
+  free(parent);
+  if (result != 0) return -1;
+  if (!S_ISDIR(metadata.st_mode) || metadata.st_uid != geteuid() ||
+      (metadata.st_mode & (S_IRWXG | S_IRWXO))) {
+    errno = EACCES;
+    return -1;
+  }
+  return 0;
+}
+
+static void demo_keylog_callback(const SSL *ssl, const char *line) {
+  (void)ssl;
+  int saved_errno = errno;
+  int fd = open(demo_keylog_path, O_WRONLY | O_APPEND | O_CLOEXEC |
+                O_NOFOLLOW | O_NONBLOCK);
+  if (fd < 0) {
+    if (errno != ENOENT) LS_ERROR("demo TLS key log open failed: %s", strerror(errno));
+    errno = saved_errno;
+    return;
+  }
+  struct stat metadata;
+  if (fstat(fd, &metadata) != 0 || !S_ISREG(metadata.st_mode) ||
+      metadata.st_uid != geteuid() || metadata.st_nlink != 1 ||
+      (metadata.st_mode & (S_IRWXG | S_IRWXO))) {
+    LS_ERROR("demo TLS key log has unsafe ownership or permissions");
+  } else {
+    char record[512];
+    int length = snprintf(record, sizeof(record), "%s\n", line);
+    if (length < 0 || (size_t)length >= sizeof(record) ||
+        write(fd, record, (size_t)length) != length) {
+      LS_ERROR("demo TLS key log write failed");
+    }
+  }
+  close(fd);
+  errno = saved_errno;
+}
 
 static int make_deadline(int timeout_ms, struct timespec *deadline) {
   if (timeout_ms <= 0 || clock_gettime(CLOCK_MONOTONIC, deadline) != 0) {
@@ -119,6 +175,9 @@ int ls_tls_server_init(const char *certificate_path, const char *private_key_pat
   if (private_key_is_protected(private_key_path) != 0) {
     return -1;
   }
+  const char *keylog_path = getenv("LEASE_DEMO_KEYLOG");
+  if (keylog_path && *keylog_path &&
+      validate_demo_keylog_path(keylog_path) != 0) return -1;
   pthread_mutex_lock(&context_mutex);
   if (server_context) {
     pthread_mutex_unlock(&context_mutex);
@@ -134,6 +193,11 @@ int ls_tls_server_init(const char *certificate_path, const char *private_key_pat
     pthread_mutex_unlock(&context_mutex);
     errno = EINVAL;
     return -1;
+  }
+  if (keylog_path && *keylog_path) {
+    demo_keylog_path = keylog_path;
+    SSL_CTX_set_keylog_callback(context, demo_keylog_callback);
+    LS_INFO("demo TLS key logging enabled only while the protected key file exists");
   }
   server_context = context;
   pthread_mutex_unlock(&context_mutex);

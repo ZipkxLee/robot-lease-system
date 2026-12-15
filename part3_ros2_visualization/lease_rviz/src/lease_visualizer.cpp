@@ -27,6 +27,8 @@ namespace {
 constexpr uint32_t kVisualizerId = 0xfffffffeu;
 constexpr uint16_t kResponseFlag = 1u;
 constexpr int kTimeoutMs = LS_DEFAULT_TIMEOUT_MS;
+constexpr lease_rviz::Point kDemoCharger{-4.2, 12.7};
+constexpr lease_rviz::Point kDemoCorridor{4.2, 12.7};
 
 struct Robot {
   uint32_t id;
@@ -62,7 +64,7 @@ class LeaseVisualizer final : public rclcpp::Node {
  public:
   LeaseVisualizer() : Node("lease_visualizer") {
     host_ = declare_parameter<std::string>("host", "127.0.0.1");
-    const int port = declare_parameter<int>("port", 7077);
+    const int port = declare_parameter<int>("port", 17077);
     if (port < 1 || port > 65535) {
       throw std::invalid_argument("port must be between 1 and 65535");
     }
@@ -128,7 +130,7 @@ class LeaseVisualizer final : public rclcpp::Node {
     const uint64_t expected = 20ull + static_cast<uint64_t>(robot_count) * 32ull +
                               static_cast<uint64_t>(resource_count) * 16ull;
     if (expected != reply.payload_len || robot_count > 512 ||
-        resource_count > LS_RESOURCE_COUNT) {
+        resource_count != LS_RESOURCE_COUNT) {
       close_socket();
       return false;
     }
@@ -436,12 +438,26 @@ class LeaseVisualizer final : public rclcpp::Node {
           color(0.92f, 0.97f, 1.0f), "待充 " + std::to_string(i)));
     }
 
+    array.markers.push_back(make_marker(
+        0, "demo_area", visualization_msgs::msg::Marker::CUBE,
+        0.0, 12.7, -0.10, 14.0, 5.0, 0.12, color(0.16f, 0.25f, 0.28f)));
+    array.markers.push_back(make_marker(
+        0, "demo_area_label", visualization_msgs::msg::Marker::TEXT_VIEW_FACING,
+        0.0, 15.1, 0.6, 0.0, 0.0, 0.40, color(0.75f, 0.98f, 0.88f),
+        "DEMO ONLY - ROBOT 512"));
+
     for (const Resource &resource : resources) {
       const bool charger = resource.type == 1;
-      const lease_rviz::Point point = charger
-          ? lease_rviz::kChargers[resource.index % lease_rviz::kChargerCount]
-          : lease_rviz::kCorridors[resource.index % lease_rviz::kCorridorCount];
-      const std::string label = charger ? "charger-" : "corridor-";
+      const bool demo = charger ? resource.index == LS_DEMO_CHARGER_INDEX
+                                : resource.index == LS_DEMO_CORRIDOR_INDEX;
+      const lease_rviz::Point point = demo
+          ? (charger ? kDemoCharger : kDemoCorridor)
+          : charger
+              ? lease_rviz::kChargers[resource.index % lease_rviz::kChargerCount]
+              : lease_rviz::kCorridors[resource.index % lease_rviz::kCorridorCount];
+      const std::string label = std::string(demo ? "DEMO " : "") +
+          (charger ? "charger-" : "corridor-");
+      const size_t capacity = demo ? 1u : LS_CORRIDOR_CAPACITY;
       const int marker_type = charger ? visualization_msgs::msg::Marker::CYLINDER
                                       : visualization_msgs::msg::Marker::CUBE;
       const auto occupants = static_cast<std::size_t>(std::count_if(
@@ -453,29 +469,31 @@ class LeaseVisualizer final : public rclcpp::Node {
       const auto resource_color = charger
           ? (resource.occupied ? color(0.95f, 0.20f, 0.12f)
                                : color(0.15f, 0.75f, 0.35f))
-          : (occupants >= LS_CORRIDOR_CAPACITY
+          : (occupants >= capacity
                  ? color(0.95f, 0.20f, 0.12f)
                  : (occupants > 0 ? color(1.0f, 0.65f, 0.10f)
                                   : color(0.08f, 0.86f, 1.0f)));
       array.markers.push_back(make_marker(
           resource.type * 100 + resource.index, "resources", marker_type,
           point.x, point.y, charger ? 0.10 : 0.06,
-          charger ? 0.62 : lease_rviz::kCorridorWidth,
-          charger ? 0.62 : lease_rviz::kCorridorHalfLength * 2.0,
+          charger ? (demo ? 1.0 : 0.62) : lease_rviz::kCorridorWidth,
+          charger ? (demo ? 1.0 : 0.62) : lease_rviz::kCorridorHalfLength * 2.0,
           charger ? 0.18 : 0.24,
           resource_color));
-      if (!charger || resource.occupied) {
+      if (!charger || resource.occupied || demo) {
         const std::string text = !charger
             ? label + std::to_string(resource.index) + " " +
                   std::to_string(occupants) + "/" +
-                  std::to_string(LS_CORRIDOR_CAPACITY)
+                  std::to_string(capacity)
             : label + std::to_string(resource.index) +
-            " <- robot " + std::to_string(resource.owner) +
-            " (" + std::to_string(resource.remaining_ms / 1000) + "s)";
+                  (resource.occupied
+                       ? " <- robot " + std::to_string(resource.owner) +
+                             " (" + std::to_string(resource.remaining_ms / 1000) + "s)"
+                       : " FREE");
         array.markers.push_back(make_marker(
             resource.type * 100 + resource.index, "resource_labels",
             visualization_msgs::msg::Marker::TEXT_VIEW_FACING,
-            point.x, point.y, 0.62, 0.0, 0.0, 0.16,
+            point.x, point.y, 0.62, 0.0, 0.0, demo ? 0.34 : 0.16,
             color(1.0f, 1.0f, 1.0f), text));
       }
     }
@@ -483,6 +501,8 @@ class LeaseVisualizer final : public rclcpp::Node {
     const double robot_marker_size = robots.size() >= 20 ? 0.24 : 0.34;
     const double robot_label_size = robots.size() >= 20 ? 0.14 : 0.18;
     for (const Robot &robot : robots) {
+      if (robot.id == LS_DEMO_ROBOT_ID ||
+          (robot.id >= LS_DEMO_TEST_ID_FIRST && robot.id <= LS_DEMO_TEST_ID_LAST)) continue;
       const float battery = static_cast<float>(robot.battery) / 100.0f;
       const bool offline =
           (robot.flags & (LS_ROBOT_FLAG_MANUAL_OFF |

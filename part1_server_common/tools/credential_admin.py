@@ -124,6 +124,21 @@ def export(args):
     print(f"Exported {len(selected)} credential(s) to {args.output} (mode 0600).")
 
 
+def add(args):
+    entries = read_file(args.file)
+    existing = {entry[0] for entry in entries}
+    duplicates = sorted(set(args.ids) & existing)
+    if duplicates:
+        raise ValueError("credentials already exist for ID(s): " +
+                         ", ".join(map(str, duplicates)))
+    entries.extend(
+        [robot_id, 1, ROBOT_OPS, 0, secrets.token_hex(32)]
+        for robot_id in args.ids
+    )
+    write_file(args.file, entries)
+    print(f"Added {len(args.ids)} robot credentials to {args.file} (mode 0600).")
+
+
 def rotate(args):
     entries = read_file(args.file)
     rotation_ids = set(args.ids)
@@ -168,6 +183,10 @@ def main():
     export_parser.add_argument("--output", required=True)
     export_parser.add_argument("--ids", type=parse_ids, required=True)
     export_parser.set_defaults(run=export)
+    add_parser = commands.add_parser("add", help="Add new robot IDs without replacing existing keys.")
+    add_parser.add_argument("--file", required=True)
+    add_parser.add_argument("--ids", type=parse_ids, required=True)
+    add_parser.set_defaults(run=add)
     rotate_parser = commands.add_parser("rotate")
     rotate_parser.add_argument("--file", required=True)
     rotate_parser.add_argument("--ids", type=parse_ids, required=True)

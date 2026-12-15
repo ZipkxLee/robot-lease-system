@@ -8,8 +8,11 @@
 | 專案名稱 | 多機器人充電樁與關鍵通道租約排程系統 |
 | 組員與學號 | 唐于田（115C75020）、高胤宸（115C75010）、李冠伯（115C75034）、陳思宥（115C75027）；皆為資安碩一 |
 | GitHub Repository | https://github.com/ZipkxLee/robot-lease-system |
-| 報告日期 | 待填 |
-| 使用環境 | 待填：作業系統、CPU、記憶體、ROS 2、Docker 版本 |
+| 報告更新日期 | 2026-12-16；正式繳交日期待填 |
+| 本次測試環境 | Windows 上的 WSL2 Ubuntu 24.04.1 LTS；Intel Core i9-13900H，WSL 可見 4 個 CPU、3.8 GiB 記憶體；ROS 2 Jazzy |
+| 工具版本 | CMake 3.28.3、Python 3.12.3、Node.js 18.20.8、Docker 28.5.1、Compose 2.40.3-desktop.1 |
+
+第 9 節區分本次執行的隔離測試與先前 Docker 車隊展示；數據僅代表當次條件。尚未保存的完整輸出、正式繳交資料與截圖仍須補齊，不能以報告文字取代執行證據。
 
 <div style="page-break-before: always;"></div>
 
@@ -44,9 +47,9 @@
 | 安全機制 | TLS 1.3、HMAC-SHA-256 雙向驗證、CRC 與憑證權限 | [tls.c](./part1_server_common/src/common/tls.c)、[auth.c](./part1_server_common/src/common/auth.c) |
 | 可靠性機制 | Heartbeat、重新連線、請求逾時、租約 TTL、正常關閉 | [server.c](./part1_server_common/src/server/server.c)、[車隊模擬器](./part3_ros2_visualization/lease_rviz/src/lease_rviz_fleet_simulator.cpp) |
 | 團隊分工、GitHub 與建置 | 原始碼分三個工作區，使用 CMake、Make、colcon；團隊分工及儲存庫資訊見文件 | [README](./README.md)、[Makefile](./Makefile) |
-| 安全及可靠性執行截圖 | 本報告第 10 節保留圖片位置 | **待自行執行與補圖** |
+| 安全及可靠性執行截圖 | 本報告第 10 節保留圖片位置；第 9 節記錄測試結果 | **執行截圖待補** |
 
-本表描述程式設計與驗證方法，不等同保證所有環境均已通過測試。提交前仍須填寫實際測試結果與執行截圖。
+本表描述程式設計與驗證方法，不等同保證所有環境均已通過測試。實測範圍見第 9 節，提交前仍須保存原始輸出並補上執行截圖。
 
 <div style="page-break-before: always;"></div>
 
@@ -75,9 +78,14 @@
                            ROS topic 電源控制命令
                                       ▼
                                 車隊模擬器
+
+瀏覽器 ── 本機 HTTP ──► Node.js 展示平台 ──► 既有 lease_server
+                                  └──► 受限 tcpdump / tshark 擷取工具
 ```
 
 Server 的狀態是權威資料來源；Visualizer **定期查詢**快照，不是 Server 主動廣播。RViz 控制面板可透過網路操作租約與查詢狀態；手動關機、重啟與救援重置則透過 ROS topic 傳給模擬器。
+
+瀏覽器 HTTP 僅用於本機展示介面；機器人、壓測程式及觀察者與 Server 的應用層通訊仍是 TLS 1.3 上的 LSv1，不是 HTTP。展示平台與車隊使用同一個既有 Server，封包擷取與負向測試的證據範圍仍須分開判讀（見第 9.3 節）。
 
 ### 3.2 三個工作區
 
@@ -87,6 +95,7 @@ Server 的狀態是權威資料來源；Visualizer **定期查詢**快照，不�
 | [part2_stress_client](./part2_stress_client/) | `src/client/client.c` | pthread 併發請求、負載測試與效能統計 |
 | [part3_ros2_visualization](./part3_ros2_visualization/) | `lease_rviz/`、`rviz/` | 車隊與地圖模擬、路徑規劃、避障、Visualizer、RViz 面板 |
 | 共用建置與部署 | [CMakeLists.txt](./CMakeLists.txt)、[Makefile](./Makefile)、[docker](./docker/) | C 與 ROS 2 建置、測試及 Compose 部署 |
+| 展示與驗證 | [demo](./demo/) | 本機驗證頁面、測試程序、封包摘要及可選的車隊 TLS 解密工具 |
 
 團隊分工如下，說明與測試工作可跨越上述工作區；GitHub Commit／PR 以實際歷史為準：
 
@@ -135,13 +144,15 @@ TCP 為位元組串流，不保證每次讀取剛好取得完整封包。LSv1 �
 
 | OpCode | 操作 | Request Body 摘要 | 成功回覆摘要 |
 |---:|---|---|---|
-| 1 | `AUTH` | ID、Key ID 與 nonce／proof，分兩次交換 | Server nonce／proof |
+| 1 | `AUTH` | 第一步：`u32` ID、`u32` Key ID、32-byte Client nonce；第二步：相同 ID／Key ID、32-byte Client proof | 第一步回傳 Server nonce，第二步回傳 Server proof |
 | 2 | `REQUEST_LEASE` | 資源類型 `u8`、索引 `u8`、TTL `u16` | Status、Lease ID、到期時間 |
 | 3 | `RENEW_LEASE` | Lease ID `u64`、TTL `u16` | Status、新到期時間 |
 | 4 | `RELEASE_LEASE` | Lease ID `u64` | Status |
-| 5 | `STATUS` | Robot ID、電量、電源狀態、保留欄位與座標 | Status |
+| 5 | `STATUS` | `u32` Robot ID、`u8` 電量、`u8` 電源狀態、2-byte 保留欄位、`f32` x 與 y | Status |
 | 6 | `HEARTBEAT` | 空 | Status |
 | 7 | `GET_SYSINFO` | 空 | Status、計數器、機器人與資源快照 |
+
+成功回覆均以 `u32 Status` 開頭；`GET_SYSINFO` 後接機器人數、資源數、總請求數及固定長度紀錄。通道的資源紀錄只代表其中一位持有者，完整持有情形須配合機器人紀錄判讀。各欄位精確定義見 [README 的協定說明](./README.md)。
 
 來源：[protocol.c](./part1_server_common/src/common/protocol.c)，Header 編碼摘錄：
 
@@ -195,16 +206,18 @@ Master 建立監聽 Socket，每次接受連線後建立 Worker；Worker 進行 
 |---|---|---:|---:|
 | 充電樁 | 20，`0..19` | 1 | 20 |
 | 關鍵通道 | 15，`0..14` | 5 | 75 |
-| 合計 | **35 項資源** | — | **95 個租約槽** |
+| 展示充電樁 | 1，`20` | 1 | 1 |
+| 展示通道 | 1，`15` | 5 | 5 |
+| 合計 | **37 項資源** | — | **101 個租約槽** |
 
-`GET_SYSINFO.resource_count` 是 35，而非 95；95 是 Server 內部用來儲存各持有者租約的槽位數。程式日誌中的資源數也使用 35。
+`GET_SYSINFO.resource_count` 是 37；101 是 Server 內部用來儲存各持有者租約的槽位數。兩項展示資源允許 ID `512` 與測試 ID `601..700` 申請；測試 ID 不得使用車隊資源。
 
 來源：[server.c](./part1_server_common/src/server/server.c)，租約申請摘錄：
 
 ```c
   uint64_t now = monotonic_ms();
   expire_leases_locked(now);
-  const size_t capacity = type == 1 ? 1u : LS_CORRIDOR_CAPACITY;
+  const size_t capacity = resource_capacity(type, index);
   shared_lease *lease = NULL;
   enum ls_status result = LS_STATUS_BUSY;
 ```
@@ -266,7 +279,7 @@ Master 建立監聽 Socket，每次接受連線後建立 Worker；Worker 進行 
 | `threads`、`iterations` | 要求的執行緒數與每執行緒循環次數 |
 | `completed`、`failed` | 成功與失敗的循環數；不能只看吞吐量而忽略失敗 |
 | `cycles/s` | 成功循環數除以整體執行時間 |
-| `requests/s` | Client 記錄的請求計數除以整體執行時間；不是 Server 保證成功處理的數量 |
+| `requests/s` | Client 記錄的請求計數除以整體執行時間；認證前預先計入兩個 AUTH 請求，因此不是 Server 實際收到或成功處理的數量 |
 | `avg_latency`、`p95` | 每次完整循環耗時的平均與第 95 百分位；包含連線、認證與請求，並包含失敗循環，不是單一封包延遲 |
 
 來源：[client.c](./part2_stress_client/src/client/client.c)，計算摘錄：
@@ -279,7 +292,7 @@ Master 建立監聽 Socket，每次接受連線後建立 Worker；Worker 進行 
   size_t p95_index = latency_count ? (latency_count * 95 + 99) / 100 - 1 : 0;
 ```
 
-測試前應記錄執行環境、執行緒數、循環數、服務負載與重複次數。可依 [README](./README.md) 執行 `--threads 100 --iterations 10`；若增加執行緒，須配置相應憑證並避免與車隊 ID 衝突。此報告不虛構 throughput 或 latency 數值，應以實測輸出填入第 10 節。
+測試前應記錄執行環境、執行緒數、循環數、服務負載與重複次數。可依 [README](./README.md) 執行 `--threads 100 --iterations 10`；若增加執行緒，須配置相應憑證並避免與車隊 ID 衝突。第 9.2 節另列出一次隔離 Server 的 `100 × 2` 實測，不應視為實際車隊負載下的效能。
 
 <div style="page-break-before: always;"></div>
 
@@ -408,8 +421,10 @@ constexpr double kLowBatteryPercent = 40.0;
 - **本機建置**：`make ros` 先建置 C 程式與動態函式庫，再以 colcon 建置 ROS 套件。詳細依賴、憑證及啟動順序見 [README](./README.md)。
 - **容器建置**：[Dockerfile](./docker/Dockerfile) 以 ROS Jazzy 映像安裝編譯及 RViz 依賴，複製三個原始碼工作區並建置。
 - **Compose 角色**：[docker-compose.yml](./docker/docker-compose.yml) 定義 `lease-server`、`lease-rviz-fleet` 與按需啟動的 `lease-client-bench`。Server 健康檢查成功後才啟動車隊服務。
-- **埠號與 GUI**：Compose 預設以 host networking 使用 `127.0.0.1:7077`，RViz 透過 X11／WSLg 顯示；不同平台須檢查 host network 與圖形授權。
+- **埠號與 GUI**：Compose 使用專屬 bridge 並只發布宿主機 `127.0.0.1:17077`，車隊共用 Server 網路命名空間；RViz 透過 X11／WSLg 顯示。Server 在容器內監聽 `0.0.0.0`，同一 Docker 網路的容器也能連線，仍須通過 TLS 與認證。
 - **憑證隔離**：各角色透過掛載取得必要憑證，TLS 私鑰與稽核資料不應提交 Git。首次設定與排錯見 [Docker 容器化部署指南](./Docker容器化部署指南.md)。
+- **解密展示**：映像包含固定用途的擷取工具、tcpdump 與 tshark；Compose 為暫存資料提供權限受限的 `/run/lease-debug` tmpfs。`LEASE_DEMO_KEYLOG` 預設空白，只有刻意啟用且受保護的金鑰檔存在時才記錄階段金鑰。此模式及風險見第 9.3 節。
+- **健康檢查界線**：Compose 的健康檢查只確認 TCP 連接埠可接受連線，`healthy` 不等於 TLS、認證、租約及車隊功能都已通過測試。
 
 <div style="page-break-before: always;"></div>
 
@@ -417,36 +432,83 @@ constexpr double kLowBatteryPercent = 40.0;
 
 ### 9.1 自動化測試
 
-| 測試 | 檢查重點 | 實際結果 |
+2026-12-16 在首頁所列 WSL 環境執行下列測試；使用現有建置產物，未在此輪重新建置。`test_runner.py` 同時包含隔離 Server 實測與 mock 測試；後者不代表操作過實際 Docker 服務。C 測試與 `test_runner.py` 分開執行，避免兩組測試的隔離 Server 同時影響行程觀察。
+
+| 測試 | 檢查重點 | 本次結果 |
 |---|---|---|
-| `protocol_wire_helpers` | CRC 與協定數值編解碼 | 待填：日期、結果 |
-| `socket_timeout_configuration` | Socket 逾時與慢速傳輸期限 | 待填 |
-| `hmac_credentials` | HMAC 與憑證相關行為 | 待填 |
-| `lease_service_integration` | TLS／認證、租約、TTL、權限、狀態與 100 路競爭 | 待填 |
-| `fleet_map`、`fleet_traffic`、`charging_zones` | 地圖、區域、碰撞與等待區相關幾何 | 待填 |
-| `charging_queue` | 隔離 Server／車隊下的充電等待與租約流程 | 待填 |
-| `service_zones` | 100 台同時連線、100 台位置、各區送餐、觀察到的充電租約歸屬 | 待填 |
+| `protocol_wire_helpers` | CRC 與協定數值編解碼 | 通過 |
+| `socket_timeout_configuration` | Socket 逾時與慢速傳輸期限 | 通過 |
+| `hmac_credentials` | HMAC 與憑證相關行為 | 通過 |
+| `lease_service_integration` | TLS／認證、租約、TTL、權限、狀態與 100 路競爭 | 通過；上述 CTest 共 4/4，13.75 秒 |
+| `fleet_map`、`fleet_traffic`、`charging_zones` | 地圖、區域、碰撞與等待區相關幾何 | 通過 3/3 |
+| `charging_queue` | 隔離 Server／車隊下的充電等待與租約流程 | 本次未執行 |
+| `service_zones` | 100 台連線、位置、各區送餐與充電租約歸屬 | 本次未執行 |
+| `test_runner.py` | 展示情境、隔離 Server、控制與失敗復原；部分使用 mock | 通過 15/15，13.227 秒 |
+| `test_server.js` | 本機 HTTP 請求檢查、解密表格顯示 | 通過 2/2 |
+| `test_decrypt_capture.py` | 串流方向、分段重組、認證遮蔽與無效資料 | 單元測試通過 3/3；需隔離 root 容器的整合測試此次跳過 |
 
-其中 100 路通道競爭測試使用 barrier 讓 100 個 Client 競爭同一通道，預期恰有 5 個 `OK`、95 個 `BUSY`；來源為 [integration.py](./part1_server_common/tests/integration.py)。`service_zones` 至少觀察 30 秒並檢查 10 區送餐及充電活動，屬於有限時間、有限執行次數的驗證，不能證明長時間絕無擁塞。
+其中 100 路通道競爭測試使用 barrier 讓 100 個 Client 競爭同一通道，預期恰有 5 個 `OK`、95 個 `BUSY`；來源為 [integration.py](./part1_server_common/tests/integration.py)。`service_zones` 至少觀察 30 秒並檢查 10 區送餐及充電活動；即使通過，也不能證明長時間絕無擁塞。
 
-本機建置完成後可依 [README](./README.md) 使用：
+重現上述測試及另行執行完整 ROS 測試前，須先依 [README](./README.md) 建置並設定環境；以下在 Linux／WSL Bash 執行，應依序執行，避免互相干擾：
 
 ```bash
 ctest --test-dir build --output-on-failure
+python3 -E -B -m unittest discover -s demo -p 'test_runner.py' -v
+python3 -E -B -m unittest discover -s demo -p 'test_decrypt_capture.py' -v
+node --test demo/test_server.js
 source /opt/ros/jazzy/setup.bash
 source ros2_ws/install/setup.bash
 ctest --test-dir ros2_ws/build/lease_rviz -R 'fleet_map|fleet_traffic|charging_|service_zones' --output-on-failure
 ```
 
-請記錄測試時間、環境、原始輸出與失敗項目；不要只填寫「通過」而不保存佐證。測試可能佔用 CPU 與網路資源，應避免干擾他人正在使用的服務。
+完整 ROS 測試可能佔用 CPU 和網路；執行前應確認不影響其他使用者。請另行保存完整輸出、環境與失敗項目；本表不是防竄改紀錄。
 
 ### 9.2 實測數據表
 
-| 實驗 | 執行緒／循環 | 成功／失敗 | cycles/s | requests/s | 平均／p95 latency | 環境、日期 |
-|---|---|---|---|---|---|---|
-| 併發壓測 | 待填 | 待填 | 待填 | 待填 | 待填 | 待填 |
-| 通道容量競爭 | 100 個競爭者 | 待填：OK／BUSY 數量 | 不適用 | 不適用 | 不適用 | 待填 |
-| 租約 TTL 回收 | 待填：TTL、情境 | 待填 | 不適用 | 不適用 | 待填：回收觀察時間 | 待填 |
+2026-12-16 執行 `test_runner.py` 的隔離 Server 測試時，得到以下單次觀察。該測試使用暫時憑證、隨機本機埠及展示資源，**不是**同時連接 RViz 車隊的正式 Server 壓測，也不是多次統計結果。
+
+| 實驗 | 條件 | 單次實測結果 |
+|---|---|---|
+| 併發壓測 | 100 執行緒、每個 2 循環、展示資源 | 完成 200、失敗 0；耗時 0.964 秒；207.49 cycles/s、1062.34 requests/s；平均 400.61 ms、p95 543.90 ms |
+| 充電樁競爭 | 100 個競爭者，展示充電樁 `20` | 1 個 `OK`、99 個 `BUSY` |
+| 通道容量競爭 | 100 個競爭者，展示通道 `15` | 5 個 `OK`、95 個 `BUSY` |
+| TTL 回收 | TTL 2 秒，第一個 ID 取得租約並等待到期，另一個 ID 再申請 | 第二個 ID 取得租約；未單獨量測精確回收延遲 |
+| 安全及可靠性 | TLS、錯誤 CRC／HMAC、跨連線重放、角色權限與重新連線 | 此次隔離測試通過；錯誤 HMAC／重放回覆 `UNAUTHENTICATED=3`，無權限操作回覆 `FORBIDDEN=7` |
+
+壓測原始輸出摘錄：
+
+```text
+threads=100 iterations=2 completed=200 failed=0 requests=1024
+elapsed=0.964s throughput=207.49 cycles/s 1062.34 requests/s avg_latency=400.61ms p95=543.90ms
+```
+
+`BUSY` 是容量已滿的預期結果，不算失敗循環；`requests/s` 與延遲的定義見第 5.2 節。若要主張正式車隊環境的效能，須另記錄其負載、條件、多次測量與原始輸出。
+
+### 9.3 互動式展示與車隊封包證據
+
+[demo](./demo/) 的 Node.js 本機頁面預設為 `http://127.0.0.1:3000`，連接既有 `127.0.0.1:17077` Server。頁面提供即時快照、IPC、資源競爭、安全、可靠性、壓測、受控操作、架構與封包解密九個分頁；可查看實際命令、程序輸出、相關原始碼與可取得的稽核事件。瀏覽器顯示的原始碼不證明它與執行檔完全一致，時間與輸出也不是防竄改證據。
+
+一般測試使用專屬 ID `601..700` 和展示資源，會增加既有 Server 負載、連線與稽核紀錄；受控操作使用 ID `512` 申請展示充電樁 `20` 或通道 `15`，TTL 20 秒，不控制車隊機器人移動。斷線後再次連線的測試不等於驗證車隊自動重連。Docker 的關閉測試需再次確認，會中斷服務、清除租約並嘗試恢復；原生模式不支援此按鈕。
+
+#### 不解密的封包摘要
+
+「協定與安全性」及「架構與自訂協定」先確認車隊在線，再於同一 Server 的網路命名空間擷取 TCP `17077` 流量，最多 5 秒或 100 筆。這是依埠號過濾的 tcpdump 摘要，無法單憑封包確定機器人 ID、讀取 TLS 內的 LSv1，或驗證 CRC／HMAC。該擷取先於後續測試請求，不能當成那些請求的封包；錯誤 CRC、錯誤 HMAC 等測試是另向同一 Server 送出的請求。觀察者協商的 TLS 版本只代表該連線。
+
+#### 可選的車隊 TLS 解密展示
+
+「車隊封包解密」是另一項預設關閉的展示功能，資料流程如下：
+
+1. 以具快照權限的觀察者確認目標 Server 與車隊。Docker 模式另確認 Compose 發布埠、Server／車隊網路命名空間及展示設定。
+2. Docker 模式先停止車隊，啟動固定用途擷取工具後再啟動車隊，擷取新的 TCP／TLS 握手與流量；不重新啟動 Server。原生模式需先手動停止車隊，按鈕執行後在擷取期間手動啟動。
+3. 啟用 `LEASE_DEMO_KEYLOG` 的 Server 在受限金鑰檔存在期間記錄新連線階段金鑰；tcpdump 擷取後由 tshark 解密並重組 TLS 串流，解析 LSv1。
+4. 只顯示擷取中 Server 的 AUTH 回覆成功、且 ID 為 `1..500` 的連線。頁面列出方向、OpCode、Request ID、Header、Payload 摘要及重新計算的 CRC；AUTH nonce／proof 遮蔽，其他 Payload 最多顯示前 128 bytes。完整 pcap 與階段金鑰不會傳至網站。
+5. 階段金鑰及 pcap 只暫存於權限受限的 tmpfs／ramfs，正常或失敗時清理，另有延遲清理程序；工具失敗時會嘗試恢復 Docker 車隊。執行後以快照確認車隊恢復。
+
+擷取上限為 30 秒或 10,000 個 TCP 封包，最多分析前 150 條新連線；畫面最多呈現 8 筆 AUTH 和 40 筆其他 LSv1 訊息。頁面影格與時間屬於連線的 TCP SYN，不是每筆 LSv1 訊息的傳送時間；一則訊息可能跨多個封包。封包遺失、未捕捉握手或截斷都可能造成缺漏；AUTH 成功是 Server 的回覆，**不是獨立重算 HMAC**。
+
+先前對實際 Docker Server／100 台車隊執行一次展示時，記錄到 **100 條已認證連線、2,310 則 LSv1 訊息，頁面顯示其中 48 則**；顯示的 48 則 CRC 重新計算一致，8 筆 AUTH 內容已遮蔽，擷取後快照恢復 100 台連線。這是單次操作的摘要，非完整封包保存或所有連線安全性的證明；完整原始輸出及截圖仍待補存。原生車隊的解密流程本次僅有 mock 測試，尚未實機驗證。
+
+**操作與風險：**詳細設定、憑證及關閉方式見 [README「啟用車隊封包解密展示」](./README.md#啟用車隊封包解密展示)。Docker 展示需使用相同 Compose 專案、設定 `DEMO_CAPTURE_MODE=docker` 及 `LEASE_DEMO_KEYLOG=/run/lease-debug/tls.keys`，首次啟用與停用須重新部署 Server／車隊並清除既有租約；每次擷取也會暫時中斷車隊，租約可能到期。階段金鑰可解密對應連線，tmpfs 資料亦可能進入 swap；展示網站雖僅綁定本機，**沒有登入**，其他能存取本機介面的使用者也能查看結果。展示結束應依文件停用金鑰記錄，勿公開憑證、私鑰、階段金鑰、完整封包或敏感截圖。
 
 <div style="page-break-before: always;"></div>
 
@@ -462,13 +524,13 @@ ctest --test-dir ros2_ws/build/lease_rviz -R 'fleet_map|fleet_traffic|charging_|
 
 ### 圖 1：專案建置與自動化測試
 
-**請在此插入圖片。** 建議呈現 C／ROS 建置與 CTest 結果，並保留測試名稱、通過數量及執行環境。
+**請在此插入圖片。** 建議呈現 C／ROS 建置與 CTest 結果，並保留測試名稱、通過數量及執行環境；第 9.1 節標示未執行的測試不可宣稱通過。
 
 圖片說明／結果：待填。
 
 ### 圖 2：100 執行緒壓測
 
-**請在此插入圖片。** 保留執行緒數、成功／失敗循環、吞吐量、平均延遲與 p95，並記錄測試條件。
+**請在此插入圖片。** 保留執行緒數、成功／失敗循環、吞吐量、平均延遲與 p95，並記錄測試條件；註明是隔離 Server 還是既有車隊 Server。
 
 圖片說明／結果：待填。
 
@@ -486,7 +548,7 @@ ctest --test-dir ros2_ws/build/lease_rviz -R 'fleet_map|fleet_traffic|charging_|
 
 ### 圖 5：安全機制
 
-**請在此插入圖片。** 可使用 TLS 1.3 握手與加密 Application Data、認證測試或拒絕錯誤憑證的輸出。TLS 加密後，Wireshark 不會直接顯示 LSv1 明文 Header。
+**請在此插入圖片。** 可呈現 TLS 1.3、錯誤 CRC／HMAC、重放或權限檢查的實際輸出。不啟用解密時，TLS 加密流量不會直接顯示 LSv1 明文 Header；負向測試結果也不能當成一般封包摘要的解密結果。
 
 圖片說明／結果：待填。
 
@@ -508,12 +570,18 @@ ctest --test-dir ros2_ws/build/lease_rviz -R 'fleet_map|fleet_traffic|charging_|
 
 圖片說明／結果：待填。
 
+### 圖 9：真實車隊封包解密
+
+**請在此插入圖片。** 可呈現「車隊封包解密」的擷取統計、已認證連線數、LSv1 欄位、CRC 計算結果，以及 AUTH 遮蔽提示。圖說須註明擷取時間、環境、展示上限與訊息時間欄位的限制；不得截入階段金鑰或完整 pcap。若使用第 9.3 節的單次結果，須補拍或重新執行並記錄當次實際數值，不可將另一次截圖冒充該次結果。
+
+圖片說明／結果：待填。
+
 <div style="page-break-before: always;"></div>
 
 ## 11. 限制、改進方向與結論
 
-目前版本以模擬器內部規則分配服務區；Server 的租約協定本身沒有強制每個 Client 只能使用特定區域。路徑規劃與避障是軟體模型，無法直接推論真實機器人的定位、通訊延遲或物理安全；高密度交通下也可能出現暫時無安全讓行路徑。
+目前版本以模擬器內部規則分配服務區；Server 的租約協定本身沒有強制每個 Client 只能使用特定區域。路徑規劃與避障是軟體模型，無法直接推論真實機器人的定位、通訊延遲或物理安全；高密度交通下也可能出現暫時無安全讓行路徑。封包解密僅供受信任的本機展示，需要新握手與敏感階段金鑰，不能作為正式環境的常態監控方式。
 
 後續可依實際需求評估：在 Server 增加區域授權、以真實訂單決定任務、以更完整的多機器人交通協調改善擁塞，或串接實體機器人及感測器。任何效能與可靠性主張仍應以可重現的測試及截圖佐證。
 
-本專案以自行設計的 LSv1 協定整合多行程 Server、共享記憶體、動態函式庫、多執行緒壓測，以及 ROS 2 車隊視覺化；租約、TTL、TLS 與 HMAC 分別處理資源競爭、失聯回收、傳輸安全和身分驗證。實際提交前請完成測試紀錄與本報告截圖。
+本專案以自行設計的 LSv1 協定整合多行程 Server、共享記憶體、動態函式庫、多執行緒壓測，以及 ROS 2 車隊視覺化；租約、TTL、TLS 與 HMAC 分別處理資源競爭、失聯回收、傳輸安全和身分驗證。已記錄隔離測試及一次實際車隊解密展示；實際提交前仍須補存原始輸出、完成所需測試並加入本報告截圖。

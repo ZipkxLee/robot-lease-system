@@ -7,6 +7,10 @@
 !part2_stress_client/**
 !part3_ros2_visualization/
 !part3_ros2_visualization/**
+!demo/
+demo/*
+!demo/capture-fleet.sh
+!demo/decrypt_capture.py
 **/__pycache__/
 **/*.pyc
 **/.git/

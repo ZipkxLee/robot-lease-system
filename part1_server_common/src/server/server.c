@@ -23,12 +23,14 @@
 #include <unistd.h>
 #include <openssl/crypto.h>
 
-#define SERVER_PORT_DEFAULT "7077"
+#define SERVER_PORT_DEFAULT "17077"
 #define MAX_ROBOTS 512
 #define CHARGER_COUNT LS_CHARGER_COUNT
 #define CORRIDOR_COUNT LS_CORRIDOR_COUNT
 #define RESOURCE_COUNT LS_RESOURCE_COUNT
-#define LEASE_SLOT_COUNT (CHARGER_COUNT + CORRIDOR_COUNT * LS_CORRIDOR_CAPACITY)
+#define DEMO_CHARGER_SLOT (CHARGER_COUNT + CORRIDOR_COUNT * LS_CORRIDOR_CAPACITY)
+#define DEMO_CORRIDOR_SLOT (DEMO_CHARGER_SLOT + 1u)
+#define LEASE_SLOT_COUNT (DEMO_CORRIDOR_SLOT + LS_CORRIDOR_CAPACITY)
 #define MAX_CHILDREN 2048
 #define REQUEST_TIMEOUT_MS LS_DEFAULT_TIMEOUT_MS
 #define RESPONSE_FLAG 1u
@@ -167,12 +169,26 @@ static void expire_leases_locked(uint64_t now) {
 }
 
 static int resource_slot(uint8_t type, uint8_t index) {
-  if (type == 1) return index < CHARGER_COUNT ? index : -1;
+  if (type == 1) {
+    if (index == LS_DEMO_CHARGER_INDEX) return (int)DEMO_CHARGER_SLOT;
+    return index < CHARGER_COUNT ? index : -1;
+  }
   if (type == 2) {
+    if (index == LS_DEMO_CORRIDOR_INDEX) return (int)DEMO_CORRIDOR_SLOT;
     return index < CORRIDOR_COUNT
         ? (int)CHARGER_COUNT + (int)index * (int)LS_CORRIDOR_CAPACITY : -1;
   }
   return -1;
+}
+
+static int is_demo_resource(uint8_t type, uint8_t index) {
+  return (type == 1 && index == LS_DEMO_CHARGER_INDEX) ||
+         (type == 2 && index == LS_DEMO_CORRIDOR_INDEX);
+}
+
+static size_t resource_capacity(uint8_t type, uint8_t index) {
+  (void)index;
+  return type == 1 ? 1u : LS_CORRIDOR_CAPACITY;
 }
 
 static shared_robot *robot_slot_locked(uint32_t robot_id, int create) {
@@ -427,6 +443,16 @@ static int handle_request(int fd, const ls_packet *packet, uint32_t robot_id,
                 LS_STATUS_INVALID, type, index);
     return respond(fd, packet->opcode, packet->request_id, body, sizeof(body));
   }
+  const int test_identity =
+      robot_id >= LS_DEMO_TEST_ID_FIRST && robot_id <= LS_DEMO_TEST_ID_LAST;
+  if ((is_demo_resource(type, index) && robot_id != LS_DEMO_ROBOT_ID &&
+       !test_identity) || (!is_demo_resource(type, index) && test_identity)) {
+    uint8_t body[20] = {0};
+    ls_put_u32(body, LS_STATUS_FORBIDDEN);
+    audit_event("lease.request", robot_id, key_id, packet->opcode,
+                LS_STATUS_FORBIDDEN, type, index);
+    return respond(fd, packet->opcode, packet->request_id, body, sizeof(body));
+  }
   if (lock_state() != 0) {
     audit_event("lease.request", robot_id, key_id, packet->opcode,
                 LS_STATUS_INTERNAL, type, index);
@@ -434,7 +460,7 @@ static int handle_request(int fd, const ls_packet *packet, uint32_t robot_id,
   }
   uint64_t now = monotonic_ms();
   expire_leases_locked(now);
-  const size_t capacity = type == 1 ? 1u : LS_CORRIDOR_CAPACITY;
+  const size_t capacity = resource_capacity(type, index);
   shared_lease *lease = NULL;
   enum ls_status result = LS_STATUS_BUSY;
   uint64_t lease_id = 0;
@@ -518,10 +544,18 @@ static int handle_lease_update(int fd, const ls_packet *packet,
     shared_lease *lease = &state->leases[i];
     if (lease->lease_id == lease_id && lease->owner_id == robot_id && lease_id != 0) {
       result = LS_STATUS_OK;
-      resource_type = i < CHARGER_COUNT ? 1 : 2;
-      resource_index = i < CHARGER_COUNT
-          ? (uint8_t)i
-          : (uint8_t)((i - CHARGER_COUNT) / LS_CORRIDOR_CAPACITY);
+      if (i == DEMO_CHARGER_SLOT) {
+        resource_type = 1;
+        resource_index = LS_DEMO_CHARGER_INDEX;
+      } else if (i >= DEMO_CORRIDOR_SLOT) {
+        resource_type = 2;
+        resource_index = LS_DEMO_CORRIDOR_INDEX;
+      } else {
+        resource_type = i < CHARGER_COUNT ? 1 : 2;
+        resource_index = i < CHARGER_COUNT
+            ? (uint8_t)i
+            : (uint8_t)((i - CHARGER_COUNT) / LS_CORRIDOR_CAPACITY);
+      }
       if (release) {
         memset(lease, 0, sizeof(*lease));
         for (size_t j = 0; j < MAX_ROBOTS; ++j) {
@@ -595,7 +629,7 @@ static int handle_sysinfo(int fd, const ls_packet *packet) {
     uint64_t expires = 0;
     if (robot->active) {
       int slot = resource_slot(robot->resource_type, robot->resource_index);
-      size_t capacity = robot->resource_type == 1 ? 1u : LS_CORRIDOR_CAPACITY;
+      size_t capacity = resource_capacity(robot->resource_type, robot->resource_index);
       if (slot >= 0) {
         for (size_t j = 0; j < capacity; ++j) {
           shared_lease *lease = &state->leases[(size_t)slot + j];
@@ -627,10 +661,13 @@ static int handle_sysinfo(int fd, const ls_packet *packet) {
     ++robot_count;
   }
   for (size_t i = 0; i < RESOURCE_COUNT; ++i) {
-    const uint8_t type = i < CHARGER_COUNT ? 1 : 2;
-    const uint8_t index = (uint8_t)(i < CHARGER_COUNT ? i : i - CHARGER_COUNT);
+    const uint8_t type = (i < CHARGER_COUNT ||
+                          i == CHARGER_COUNT + CORRIDOR_COUNT) ? 1 : 2;
+    const uint8_t index = i < CHARGER_COUNT ? (uint8_t)i
+        : i < CHARGER_COUNT + CORRIDOR_COUNT ? (uint8_t)(i - CHARGER_COUNT)
+        : type == 1 ? LS_DEMO_CHARGER_INDEX : LS_DEMO_CORRIDOR_INDEX;
     const int slot = resource_slot(type, index);
-    const size_t capacity = type == 1 ? 1u : LS_CORRIDOR_CAPACITY;
+    const size_t capacity = resource_capacity(type, index);
     shared_lease *lease = &state->leases[slot];
     for (size_t j = 0; j < capacity; ++j) {
       shared_lease *candidate = &state->leases[(size_t)slot + j];
@@ -639,8 +676,8 @@ static int handle_sysinfo(int fd, const ls_packet *packet) {
         break;
       }
     }
-    body[cursor] = (uint8_t)(i < CHARGER_COUNT ? 1 : 2);
-    body[cursor + 1] = (uint8_t)(i < CHARGER_COUNT ? i : i - CHARGER_COUNT);
+    body[cursor] = type;
+    body[cursor + 1] = index;
     body[cursor + 2] = lease->owner_id != 0;
     body[cursor + 3] = 0;
     ls_put_u32(body + cursor + 4, lease->owner_id);
@@ -846,7 +883,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   audit_event("server.started", 0, 0, 0, LS_STATUS_OK, 0, 0);
-  LS_INFO("TLS 1.3 server listening on %s:%s; shared lease table has %d slots",
+  LS_INFO("TLS 1.3 server listening on %s:%s; shared lease table manages %d resources",
           bind_address, port, RESOURCE_COUNT);
 
   while (!shutting_down) {

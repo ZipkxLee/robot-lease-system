@@ -79,7 +79,7 @@ class LeaseNavCoordinator final : public rclcpp::Node {
  public:
   LeaseNavCoordinator() : Node("lease_nav2_coordinator") {
     host_ = declare_parameter<std::string>("host", "127.0.0.1");
-    const int port = declare_parameter<int>("port", 7077);
+    const int port = declare_parameter<int>("port", 17077);
     credentials_path_ = declare_parameter<std::string>(
         "credentials_file",
         std::getenv("LEASE_CREDENTIALS_FILE")

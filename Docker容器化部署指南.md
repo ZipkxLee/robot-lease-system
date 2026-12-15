@@ -6,7 +6,7 @@
 
 ## 開始之前
 
-以下步驟以 **Windows + WSL2 Ubuntu + WSLg + Docker Desktop** 為例，在 WSL 的 Bash 執行；原生 Linux 可參考相同 Compose 設定，但須自行確認 Docker host network、X11 socket 與圖形授權。macOS、Wayland 直接透傳和遠端 Docker 未在此提供完整設定。
+以下步驟以 **Windows + WSL2 Ubuntu + WSLg + Docker Desktop** 為例，在 WSL 的 Bash 執行；原生 Linux 可參考相同 Compose 設定，但須自行確認 Docker bridge 網路、X11 socket 與圖形授權。macOS、Wayland 直接透傳和遠端 Docker 未在此提供完整設定。
 
 1. 從 GitHub 複製或下載專案：
    ```bash
@@ -15,7 +15,7 @@
    cd "$HOME/robot-lease-system"
    ```
    若以 ZIP 下載或放在其他目錄，請將本指南的 `cd "$HOME/robot-lease-system"` 改為包含 `Makefile` 的實際專案目錄。
-2. 安裝並啟動 Docker Desktop，啟用該 WSL 發行版的 Docker 整合與 host networking；WSLg 須能開啟圖形程式。Linux 使用者需 Docker Engine 和 Compose plugin。確認下列指令可執行：
+2. 安裝並啟動 Docker Desktop，啟用該 WSL 發行版的 Docker 整合；WSLg 須能開啟圖形程式。Linux 使用者需 Docker Engine 和 Compose plugin。確認下列指令可執行：
    ```bash
    docker version
    docker compose version
@@ -23,7 +23,7 @@
    openssl version
    ```
    若缺少 Python 3 或 OpenSSL，可在 Ubuntu 執行 `sudo apt update && sudo apt install -y python3 openssl`。Docker build 需網路下載基底映像與套件。
-3. Compose 使用 `127.0.0.1:7077`。先以 `ss -ltnp 'sport = :7077'` 檢查 WSL 端是否占用，也要留意 Docker host 網路空間內的服務；若衝突，請由服務擁有者處理，不要任意停止其他服務。
+3. Compose 發布 `127.0.0.1:17077`。先以 `ss -ltnp 'sport = :17077'` 檢查 WSL 端是否占用，並檢查 Docker 已發布的相同埠號；若衝突，請由服務擁有者處理，不要任意停止其他服務。
 
 以下指令只複製程式碼區塊，不要複製 Bash 提示字元或輸出。範例設定的環境變數僅對目前終端機有效；換終端機後請重新設定。
 
@@ -36,7 +36,7 @@
 系統採用 **單一映像檔（Single Image）搭配 Docker Compose 多服務編排** 的架構，基於官方 `ros:jazzy-ros-base` 映像檔建置，將系統拆分為三個獨立運作的容器角色：
 
 1. **`lease-server`（核心租約伺服器）**
-   * 執行 `./build/lease_server 7077`，管理共享記憶體帳本（20 個充電樁與 15 個關鍵通道租約）與 `fork()` Worker 子行程。
+   * 執行 `./build/lease_server 17077`，管理共享記憶體帳本（20 個車隊充電樁、15 個車隊通道及兩項展示專用資源）與 `fork()` Worker 子行程。
 2. **`lease-rviz-fleet`（100 台虛擬車隊模擬與視覺化）**
    * 啟動 `lease_rviz_fleet.launch.py`，執行 100 台持續連線的機器人 Client、網格 A* 避障模擬器、Marker 視覺化節點以及 RViz2 圖形操作介面（含租約與機器人電源控制）。
 3. **`lease-client-bench`（按需執行的高併發壓力測試端）**
@@ -62,11 +62,10 @@
 * `lease_server` 使用 `mmap(MAP_SHARED | MAP_ANONYMOUS)` 建立跨行程共享帳本，且 ROS 2 底層的 DDS 通訊中介軟體（Fast DDS / Cyclone DDS）預設會使用 `/dev/shm` 進行節點間零拷貝傳輸。
 * **設定方式：** Docker 預設僅分配 `64MB` 的 `/dev/shm`，為車隊與視覺化程序預留空間，Compose 中配置 `shm_size: '512mb'`。
 
-### C. 網路模式與本機監聽（Host Network Mode）
-* Server 強制 TLS 1.3 傳輸加密，並以 HMAC-SHA-256 challenge-response 驗證逐機器人身分與權限；預設僅綁定在 `127.0.0.1`（Loopback 介面）。
-* **設定方式：** 採用 `network_mode: "host"`，讓 Server 與車隊容器使用相同的網路空間：
-  * 無需修改程式碼中的預設連線位址（維持 `127.0.0.1:7077`）。
-  * Docker Desktop 的 host networking 須在設定中啟用；Desktop 與原生 Linux 的 host networking 行為並不完全相同，不能假設 WSL 內的 loopback 與容器相同。
+### C. 專屬橋接網路與本機發布
+* Server 強制 TLS 1.3 傳輸加密，並以 HMAC-SHA-256 challenge-response 驗證逐機器人身分與權限。
+* Server 加入 Compose 專屬 bridge，並以 `127.0.0.1:17077:17077` 只將埠發布到宿主機 loopback。容器內設定 `LEASE_BIND=0.0.0.0`，使 Docker 的埠轉發能連入；這也表示同一 Docker 網路中的其他容器可以連到 Server，仍須通過 TLS 與身分驗證，請勿將不受信任的容器加入此網路。
+* 車隊與壓測容器使用 `network_mode: "service:lease-server"`，共享 Server 的網路命名空間，以 `127.0.0.1:17077` 連線；Docker 模式的封包擷取也在這個命名空間的 loopback 上進行。此設定不需 Docker Desktop 的 host networking。
 
 ---
 
@@ -74,7 +73,7 @@
 
 ## 3. 容器設定檔
 
-容器設定集中放在專案根目錄的 `docker/` 資料夾。Docker Compose 以專案根目錄作為建置 context；根目錄的 `.dockerignore` 僅允許必要的建置檔與三個原始碼資料夾進入 context，避免將 `docker/secrets/`、`docker/tls/`、本機 `build/` 和 `log/` 等檔案傳送給建置器。映像檔會安裝 Noto CJK 字型與 Fontconfig，讓 RViz/Qt 可顯示繁體中文、簡體中文、日文與韓文字形，不依賴宿主機字型。
+容器設定集中放在專案根目錄的 `docker/` 資料夾。Docker Compose 以專案根目錄作為建置 context；根目錄的 `.dockerignore` 僅允許必要的建置檔、三個原始碼資料夾及固定擷取工具進入 context，避免將 `docker/secrets/`、`docker/tls/`、本機 `build/` 和 `log/` 等檔案傳送給建置器。映像檔會安裝 Noto CJK 字型與 Fontconfig，讓 RViz/Qt 可顯示繁體中文、簡體中文、日文與韓文字形，不依賴宿主機字型。
 
 ### `docker/Dockerfile`
 
@@ -96,6 +95,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     qtbase5-dev \
     ros-jazzy-rviz2 \
     ros-jazzy-rviz-common \
+    tcpdump \
     && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
 
@@ -104,6 +104,9 @@ COPY CMakeLists.txt Makefile ./
 COPY part1_server_common/ part1_server_common/
 COPY part2_stress_client/ part2_stress_client/
 COPY part3_ros2_visualization/ part3_ros2_visualization/
+COPY demo/capture-fleet.sh /usr/local/libexec/robot-lease-capture
+
+RUN chmod 755 /usr/local/libexec/robot-lease-capture
 
 RUN source /opt/ros/jazzy/setup.bash && make ros
 
@@ -164,7 +167,7 @@ ls "$LEASE_X11_SOCKET_DIR"
 docker build -f docker/Dockerfile -t robot-lease-system:latest .
 ```
 
-使用 Compose 建置並啟動服務。第一次建置可能需要數分鐘；請等到建置和啟動結束、終端機提示字元重新出現：
+使用 Compose 建置並啟動服務。從舊版升級時須重新建置映像並重建 Server、車隊容器；舊版埠號及 host 網路設定與新版不同，重建會中斷現有連線與租約。第一次建置可能需要數分鐘；請等到建置和啟動結束、終端機提示字元重新出現：
 
 ```bash
 docker compose -f docker/docker-compose.yml up --build -d
@@ -176,7 +179,28 @@ docker compose -f docker/docker-compose.yml up --build -d
 docker compose -f docker/docker-compose.yml ps
 docker compose -f docker/docker-compose.yml logs --tail 30 lease-server lease-rviz-fleet
 ```
-正常時兩個服務均為執行中，`lease-server` 顯示 `healthy`，新版 Server 日誌顯示 35 個資源槽，車隊日誌出現 `started 100 autonomous robots`，GUI 可用時會開啟 **RViz2**。畫面包含 10 個服務區，每區預設 10 台機器人、兩座充電樁；也顯示桌椅、各樁等待區及 15 條通道。模擬器啟動訊息不等於每台車均已成功認證，若車輛未出現請檢查後續日誌。
+正常時兩個服務均為執行中，`lease-server` 顯示 `healthy`，新版 Server 日誌顯示管理 37 項資源，車隊日誌出現 `started 100 autonomous robots`，GUI 可用時會開啟 **RViz2**。畫面包含 10 個服務區，每區預設 10 台機器人、兩座充電樁；也顯示桌椅、各樁等待區及 15 條通道，地圖外另有兩項展示資源。模擬器啟動訊息不等於每台車均已成功認證，若車輛未出現請檢查後續日誌。
+
+展示網站仍在宿主機執行，使用 `LEASE_SERVER_PORT=17077`、`DEMO_OBSERVER_CREDENTIALS="$LEASE_DOCKER_DIR/secrets/fleet/credentials.txt"`、`LEASE_TLS_CA="$LEASE_DOCKER_DIR/tls/ca/ca.crt"`；展示 ID `512` 使用單獨匯出的操作憑證。設定 `DEMO_CAPTURE_MODE=docker` 後，網站透過 Docker Compose 在 Server 容器中以 root 執行固定的擷取工具；須使用相同 Docker context 及 Compose 專案，詳見 [README](./README.md#設定車隊封包擷取)。Docker 存取權通常相當於主機 root，不應授予不受信任的使用者。若容器的 `lo` 未觀察到車隊流量，網站會明確顯示失敗，不會以端點測試冒充擷取結果。
+
+同一 Server 的 IPC、租約、安全與壓測需要專用 ID `601..700`，請先依 [README](./README.md#設定專用測試身分) 新增並匯出憑證，再重新建置並部署 Server 和 ROS 車隊。既有車隊使用的憑證不可覆蓋。這些測試會增加 Server 負載；關閉測試需另行確認，會中斷車隊並清除租約。
+
+在另一個 WSL 終端機啟動網站（需 Node.js 18 以上，路徑依實際專案位置調整）：
+
+```bash
+cd "$HOME/robot-lease-system"
+export LEASE_DOCKER_DIR="$HOME/.local/share/robot-lease-docker"
+export LEASE_SERVER_PORT=17077
+export DEMO_OBSERVER_CREDENTIALS="$LEASE_DOCKER_DIR/secrets/fleet/credentials.txt"
+export LEASE_TLS_CA="$LEASE_DOCKER_DIR/tls/ca/ca.crt"
+export DEMO_CAPTURE_MODE=docker
+export DEMO_TEST_CREDENTIALS="$HOME/.local/share/robot-lease/demo-test.txt"
+export DEMO_CONTROL_ID=512
+export DEMO_CONTROL_CREDENTIALS="$HOME/.local/share/robot-lease/demo-control.txt"
+node demo/server.js
+```
+
+使用瀏覽器開啟 `http://127.0.0.1:3000`。展示操作憑證的 ID `512` 必須與 Docker Server 主憑證相符；如尚未建立，請以 `$LEASE_DOCKER_DIR/secrets/server/credentials.txt` 為來源，依 [README](./README.md) 的安全匯出方式建立，不要覆蓋既有憑證。`node` 若回報埠號已使用，先確認既有網站程序，勿重複啟動。
 
 若沒有視窗，先執行 `docker compose -f docker/docker-compose.yml ps -a`。`Exited` 表示容器已停止；`logs` 仍可能顯示舊容器之前的輸出，不能只憑舊日誌判定新版已啟動。確認建置及容器狀態後，再依下方 RViz 排錯步驟檢查。
 
@@ -267,6 +291,6 @@ docker compose -f docker/docker-compose.yml down
 * **Client 顯示 `AUTH` 驗證失敗：**
   * 確認 Server 與該 Client 憑證檔含有相同 robot ID/key ID/密鑰，並檢查 `LEASE_UID`/`LEASE_GID` 與憑證檔擁有者一致、權限為 `0600`。
 * **`Address already in use`：**
-  * `7077` 已被占用；檢查 WSL 與 Docker host 網路中的既有服務，確認擁有者後再處理。不要同時啟動使用相同埠號的本機 Server。
+  * `17077` 已被占用；檢查 WSL 與 Docker 已發布的埠號，確認擁有者後再處理。不要同時啟動使用相同埠號的本機 Server。
 * **TLS 連線失敗或主機名稱不符：**
   * 確認 Client 設定了正確 `LEASE_TLS_CA`，CA 信任 Server 憑證，且連線的主機名/IP 位於憑證 SAN；Server 私鑰須由執行 UID 擁有且模式為 `0600`。

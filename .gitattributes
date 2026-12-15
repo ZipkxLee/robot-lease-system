@@ -1,0 +1,2 @@
+demo/capture-fleet.sh text eol=lf
+demo/decrypt_capture.py text eol=lf

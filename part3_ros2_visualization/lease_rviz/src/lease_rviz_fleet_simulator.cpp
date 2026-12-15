@@ -171,7 +171,7 @@ class LeaseRvizFleetSimulator final : public rclcpp::Node {
  public:
   LeaseRvizFleetSimulator() : Node("lease_rviz_fleet_simulator") {
     host_ = declare_parameter<std::string>("host", "127.0.0.1");
-    const int port = declare_parameter<int>("port", 7077);
+    const int port = declare_parameter<int>("port", 17077);
     credentials_path_ = declare_parameter<std::string>(
         "credentials_file",
         std::getenv("LEASE_CREDENTIALS_FILE")

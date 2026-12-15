@@ -45,6 +45,7 @@ cd "$HOME/robot-lease-system"
 | [part2_stress_client](./part2_stress_client/) | pthread 壓測 Client |
 | [part3_ros2_visualization](./part3_ros2_visualization/) | 車隊模擬器、Visualizer、RViz 面板與設定 |
 | [docker](./docker/) | Dockerfile 與 Compose 設定 |
+| [demo](./demo/) | 本機瀏覽器展示與驗證平台 |
 
 <div style="page-break-before: always;"></div>
 
@@ -101,7 +102,7 @@ source ros2_ws/install/setup.bash
 ctest --test-dir ros2_ws/build/lease_rviz -R 'fleet_map|fleet_traffic|charging_|service_zones' --output-on-failure
 ```
 
-通道索引為 `0..14`，每條容量為 5，共有 35 項資源。從舊版升級時請重新建置 Server、Client 和 ROS 套件，並由服務擁有者停止舊版程序再啟動新版，避免新舊版本混用。
+車隊充電樁索引為 `0..19`，通道索引為 `0..14`，每條通道容量為 5。展示專用充電樁 `20` 容量為 1、通道 `15` 容量為 5，供操作 ID `512` 與測試 ID `601..700` 使用，共 37 項資源。測試 ID 不得申請車隊資源；請勿把它們分配給車隊。從舊版升級時請重新建置 Server、Client 和 ROS 套件，並由服務擁有者停止舊版程序再啟動新版，避免新舊版本混用。
 
 <a id="credentials-setup"></a>
 ### 首次產生憑證
@@ -140,7 +141,7 @@ cp "$HOME/.local/share/robot-lease/server.crt" "$HOME/.local/share/robot-lease/c
 
 ### 啟動服務與 RViz 車隊
 
-以下範例使用 `17077`；Server、車隊、控制面板及壓測程式必須使用相同埠號。先執行 `ss -ltnp 'sport = :17077'`；若已被使用，不要重複啟動 Server。確認既有服務與憑證正確後使用它，或由服務擁有者停止後再啟動。終端機一啟動 Server：
+預設使用 `17077`；Server、車隊、控制面板及壓測程式必須使用相同埠號。先執行 `ss -ltnp 'sport = :17077'`；若已被使用，不要重複啟動 Server。確認既有服務與憑證正確後使用它，或由服務擁有者停止後再啟動。終端機一啟動 Server：
 
 ```bash
 cd "$HOME/robot-lease-system"
@@ -172,7 +173,7 @@ export LEASE_TLS_CA="$HOME/.local/share/robot-lease/ca.crt"
 ros2 launch lease_rviz lease_rviz_fleet.launch.py robot_count:=100 server_port:=17077
 ```
 
-RViz 顯示固定地圖、10 個服務區、障礙、20 個充電樁、15 個通道、充電等待區及機器人位置/電量/電源/租約狀態。控制面板的 TCP 埠號預設為 `7077`，使用本範例時請改為 `17077`。車隊 ID 預設為 `101–200`。可調整 `robot_count`（1–400）、`first_robot_id`（ID 範圍必須在 1–500）；所選 ID 必須存在於車隊憑證檔中。若 Visualizer 或 RViz 已由其他終端啟動，可設定 `launch_visualizer:=False` 或 `launch_rviz:=False`，避免重複節點。
+RViz 顯示固定地圖、10 個服務區、障礙、20 個車隊充電樁、15 個車隊通道、充電等待區及機器人位置/電量/電源/租約狀態；地圖上方另有 `DEMO ONLY` 展示專區。控制面板預設埠號為 `17077`。車隊 ID 預設為 `101–200`。可調整 `robot_count`（1–400）、`first_robot_id`（ID 範圍必須在 1–500）；所選 ID 必須存在於車隊憑證檔中。若 Visualizer 或 RViz 已由其他終端啟動，可設定 `launch_visualizer:=False` 或 `launch_rviz:=False`，避免重複節點。
 
 結束時，先在終端機二按 `Ctrl+C` 停止車隊，再在終端機一按 `Ctrl+C` 停止 Server。若看到 `Address already in use`，請檢查埠號及現有服務，不要直接終止不屬於自己的程序。
 
@@ -189,15 +190,151 @@ export LEASE_TLS_CA="$HOME/.local/share/robot-lease/ca.crt"
 
 C Client 使用 ID `1–100`，與 RViz 車隊 ID `101–200` 不衝突。成功時會顯示 `threads=100`、完成/失敗循環數，以及 latency/throughput 統計。
 
-RViz 左側 `網路租約控制台` 可查詢伺服器快照、手動操作租約及上報電量/座標；操作台使用 `LEASE_CREDENTIALS_FILE` 與 `LEASE_TLS_CA`，或在介面指定受保護憑證檔路徑。操作台每 2 秒更新快照，Visualizer 每 500 ms 更新 Marker。程式預設使用 TLS 1.3 over TCP/7077；本節範例使用 17077。跨主機時仍應限制防火牆。
+RViz 左側 `網路租約控制台` 可查詢伺服器快照、手動操作租約及上報電量/座標；操作台使用 `LEASE_CREDENTIALS_FILE` 與 `LEASE_TLS_CA`，或在介面指定受保護憑證檔路徑。操作台每 2 秒更新快照，Visualizer 每 500 ms 更新 Marker。程式預設使用 TLS 1.3 over TCP/17077。跨主機時仍應限制防火牆。
 
 雙層除錯：`LEASE_DEBUG_BUILD=ON`（預設）時 Debug 巨集會編入 `.so`；`LEASE_LOG_LEVEL=error|warn|info|debug` 控制執行期輸出等級。若設定 CMake `-DLEASE_DEBUG_BUILD=OFF`，`LS_DEBUG` 呼叫會在編譯期移除。
+
+### 報告展示：瀏覽器驗證平台
+
+在 Ubuntu／WSL 執行，需 Node.js 18 以上、Python 3、OpenSSL 和 C 建置依賴；不需 npm 套件或 ROS 2。若尚未安裝 Node.js，Ubuntu 24.04 可執行 `sudo apt install nodejs`。先建置 C Server 與 Client，再啟動網站：
+
+```bash
+cd "$HOME/robot-lease-system"
+make
+node --version
+node demo/server.js
+```
+
+使用瀏覽器開啟 **http://127.0.0.1:3000**。IPC、租約、負向安全測試、重連、壓測與協定檢查均針對既有 Server，使用專用測試 ID 和展示資源；會產生連線、稽核紀錄與負載。Docker 的關閉測試需在網頁再次確認，會中斷車隊、清除租約並嘗試恢復 Server 和車隊；原生模式不支援此按鈕。安全與協定兩頁另擷取既有車隊埠流量，需先依下方設定權限。證據主控台顯示命令、tcpdump、Server 稽核紀錄、測試流程、相關 Python／C 原始碼及 JSON。C 原始碼畫面不證明它與執行檔完全一致；瀏覽器時間並非防竄改時間戳。獨立終端可重跑所列擷取命令，但會得到新的封包。截圖可能包含本機網路位址或系統資訊。
+
+#### 設定專用測試身分
+
+保留 ID `601..700` 給展示測試，不得與車隊共用；測試憑證檔只能包含這些 ID。先備份 Server 主憑證；若這些 ID 已存在，請先確認它們沒有其他用途，勿覆蓋或旋轉現有金鑰。若均不存在，以下以 Docker 主憑證為例新增並匯出（原生部署請換成實際 Server 主檔）：
+
+```bash
+(
+set -eu
+export LEASE_DOCKER_DIR="$HOME/.local/share/robot-lease-docker"
+test ! -e "$HOME/.local/share/robot-lease/demo-test.txt" || { echo "測試憑證檔已存在，請先檢查" >&2; exit 1; }
+python3 part1_server_common/tools/credential_admin.py add \
+  --file "$LEASE_DOCKER_DIR/secrets/server/credentials.txt" --ids 601-700
+python3 part1_server_common/tools/credential_admin.py export \
+  --file "$LEASE_DOCKER_DIR/secrets/server/credentials.txt" \
+  --output "$HOME/.local/share/robot-lease/demo-test.txt" --ids 601-700
+)
+```
+
+Server 必須重新載入憑證；Docker 更新 Server 與 ROS 映像後重新部署。測試前須確認測試 ID 未連線、展示資源閒置。網站預設讀取上述 `demo-test.txt`；可用 `DEMO_TEST_CREDENTIALS` 指定其他受保護路徑。原生模式還須在網站設定與 Server 相同的 `LEASE_AUDIT_LOG`，以讀取實際稽核紀錄。
+
+「即時狀態」分頁連接**既有** Server，僅查詢 `GET_SYSINFO`，不申請或釋放租約；連線、請求計數與稽核紀錄仍可能增加。預設連線 `127.0.0.1:17077`，使用 `~/.local/share/robot-lease/rviz.txt` 中純唯讀觀察者 `4294967294` 與 `~/.local/share/robot-lease/ca.crt`。啟動網站前可明確設定：
+
+```bash
+export LEASE_SERVER_PORT=17077
+export DEMO_OBSERVER_CREDENTIALS="$HOME/.local/share/robot-lease/rviz.txt"
+export LEASE_TLS_CA="$HOME/.local/share/robot-lease/ca.crt"
+node demo/server.js
+```
+
+Docker Server 的預設埠亦為 `17077`；若使用 Docker 指南的檔案，將 `DEMO_OBSERVER_CREDENTIALS` 設為 `$LEASE_DOCKER_DIR/secrets/fleet/credentials.txt`，`LEASE_TLS_CA` 設為 `$LEASE_DOCKER_DIR/tls/ca/ca.crt`。網站所在的 Linux／WSL 環境必須能透過 `127.0.0.1` 連到 Server，且憑證檔須由執行者擁有、權限為 `0600`。也可用 `DEMO_OBSERVER_ID` 指定另一個僅具快照權限的 ID。
+
+#### 設定車隊封包擷取
+
+「協定與安全性」及「模組化與自訂協定」先確認既有 Server 有 ID `1–500` 的機器人在線，再用受限工具擷取本機 `lo` 上的 TCP `17077`，最多 5 秒或 100 筆，僅顯示封包摘要，不儲存 pcap 或顯示載荷。埠號過濾不能識別個別機器人；TLS 1.3 下也無法由擷取結果讀出 LSv1、驗證 CRC 或 HMAC。這些項目另以請求對既有 Server 檢查；畫面的觀察者 TLS 版本只代表該連線。
+
+頁面的封包表由 tcpdump 原始輸出解析時間、來源、目的地及 TCP 長度；方向僅依 `17077` 埠號判斷，未能解析的行仍可在原始輸出查看。擷取發生在後續驗證請求之前，不能當成這些請求的封包。安全頁另逐項列出測試動作、預期與實際觀察（包含 TLS alert、CRC 值及 Server 狀態碼），以及本次時間範圍內的篩選稽核事件；觀察者可能與其他程序共用，稽核事件不可僅憑時間歸屬特定連線。測試不顯示 HMAC 金鑰或 proof。
+
+原生 Server：管理者須先安裝 `tcpdump`、`sudo` 和 GNU `timeout`，並從專案根目錄執行以下操作。這會建立 root 擁有的固定用途工具，不要讓一般使用者修改它或其上層目錄：
+
+```bash
+sudo install -d -o root -g root -m 755 /usr/local/libexec
+sudo install -o root -g root -m 755 demo/capture-fleet.sh /usr/local/libexec/robot-lease-capture
+id -un
+sudo visudo -f /etc/sudoers.d/robot-lease-capture
+```
+
+在編輯器加入下行，將 `YOUR_USERNAME` 換成前一指令顯示的實際使用者名稱；`""` 僅允許無參數執行此固定工具，不應開放任意 `tcpdump` 或其他 sudo 命令：
+
+```text
+YOUR_USERNAME ALL=(root) NOPASSWD: /usr/local/libexec/robot-lease-capture ""
+```
+
+儲存後可在車隊運行時執行 `sudo -n /usr/local/libexec/robot-lease-capture` 檢查權限；完成後重新啟動網站。工具固定只看 `lo:17077`；若改用其他埠，這兩頁會明確拒絕擷取。
+
+Docker 部署：重新建置映像並啟動 Compose 車隊後，在**網站終端**另外設定 `export DEMO_CAPTURE_MODE=docker`。網站會透過 `docker compose exec --user 0` 在 Server 與車隊共用的網路命名空間執行映像內固定擷取工具，不需上述主機 sudo 設定。執行網站的使用者須有該 Compose 專案的 Docker 存取權；Docker daemon 存取權本身通常相當於主機 root，應只授予受信任的使用者。請使用與啟動車隊相同的 Docker context、Compose 專案名稱及環境變數。若未擷取到車隊流量，頁面會明確報錯，不會以端點測試冒充擷取結果。
+
+#### 啟用車隊封包解密展示
+
+此功能不同於上方不解密的 tcpdump 摘要：展示模式讓同一個 Server 在擷取期間將**新連線**的 TLS 1.3 階段金鑰寫入受限暫存檔，工具擷取握手並使用 `tshark` 解密、重組 LSv1。只有擷取到 AUTH 回覆成功、且 ID 為 `1–500` 的連線會顯示；CRC 由擷取內容重新計算，AUTH 成功是 Server 回覆，不是獨立重算 HMAC。表格中的影格和時間屬於該連線的 TCP 握手，不代表訊息發送時間；一個訊息可能跨多個封包。認證 nonce 和 proof 不顯示；其他 payload 最多顯示 128 bytes。未捕捉握手或無法確認任何車隊連線時會報錯；封包遺失可能使部分連線或訊息缺漏，不會以其他測試代替。
+
+**風險：**階段金鑰可解密對應連線；完整 pcap 亦包含敏感資訊。此功能預設關閉，僅供受信任的本機展示。擷取期間金鑰和 pcap 放在權限受限的 tmpfs／ramfs，正常完成或失敗會刪除，另有短時間後的清理程序；作業系統交換空間仍可能寫入磁碟。勿備份、分享暫存檔或展示截圖。網站只有本機綁定，沒有登入，其他能存取該本機介面的使用者也能看到結果。使用完畢應關閉展示模式並重新啟動 Server。
+
+Docker：確認可以中斷服務、清除既有租約後，以與原車隊相同的 Compose 環境及 `LEASE_DOCKER_DIR` 執行：
+
+```bash
+export LEASE_DEMO_KEYLOG=/run/lease-debug/tls.keys
+docker compose -f docker/docker-compose.yml up -d --build lease-server lease-rviz-fleet
+```
+
+Server 使用專屬 tmpfs；未建立暫存金鑰檔時不會記錄金鑰。在設定 `DEMO_CAPTURE_MODE=docker` 的網站選擇「車隊封包解密」並確認後，工具會先停止既有車隊、開始擷取，再啟動車隊以產生新握手；車隊會暫時中斷，租約可能到期。此操作不重啟 Server，擷取失敗時也會嘗試啟動車隊。展示結束後，執行 `unset LEASE_DEMO_KEYLOG` 並重新部署 Server 和車隊，恢復預設不記錄金鑰的設定；重新部署本身會清除既有租約。
+
+原生部署：先安裝 `tcpdump`、`tshark`、`sudo` 及 GNU `timeout`。使用 Server 執行帳號準備位於 tmpfs 或 ramfs、權限 `0700` 的目錄；目錄須由該帳號擁有。下列檔案系統類型應顯示 `tmpfs` 或 `ramfs`，若 `/run/user/$(id -u)` 不存在，請先由系統管理者建立對應的使用者執行時目錄：
+
+```bash
+install -d -m 700 "/run/user/$(id -u)/lease-demo"
+stat -f -c %T "/run/user/$(id -u)/lease-demo"
+```
+
+管理者安裝固定工具，並在 `/etc/sudoers.d/robot-lease-capture` 加入只允許無參數執行的規則：
+
+```bash
+sudo install -o root -g root -m 755 demo/decrypt_capture.py /usr/local/libexec/robot-lease-decrypt
+sudo visudo -f /etc/sudoers.d/robot-lease-capture
+```
+
+```text
+YOUR_USERNAME ALL=(root) NOPASSWD: /usr/local/libexec/robot-lease-decrypt ""
+```
+
+啟動 Server 前設定 `export LEASE_DEMO_KEYLOG="/run/user/$(id -u)/lease-demo/tls.keys"`，再重建並啟動 Server。原生模式請先手動停止車隊，按下展示按鈕後在 30 秒擷取期間啟動連接該 Server 的車隊，才能捕捉新握手；若尚未擷取到握手，請重試。結束後移除環境變數並重啟 Server。安裝於 `/usr/local/libexec` 的工具及其上層目錄須防止一般使用者修改。
+
+若顯示 `Connection refused`，先用 `ss -ltnp` 確認租約 Server 是否已啟動及其埠號，再確認網站的 `LEASE_SERVER_PORT` 與 Server/RViz 一致。設定環境變數後須重新啟動網站；單獨啟動網站不會啟動車隊 Server。
+
+「RViz 受控操作」分頁只會以 ID `512` 對**既有 Server** 的展示充電樁 `20` 或展示通道 `15` 申請或釋放租約；這兩項資源亦供測試 ID `601..700` 使用，不占用車隊資源。請勿讓車隊、RViz 面板或壓測 Client 共用展示 ID `512`；展示操作不是操控車隊機器人移動。
+
+例如，使用首次憑證設定產生的 Server 主檔，匯出僅含 ID `512` 的操作憑證。以下會在目的檔已存在時停止，不會覆蓋：
+
+```bash
+(
+set -eu
+file="$HOME/.local/share/robot-lease/demo-control.txt"
+if [ -e "$file" ]; then echo "展示憑證檔已存在，請先確認：$file" >&2; exit 1; fi
+python3 part1_server_common/tools/credential_admin.py export \
+  --file "$HOME/.local/share/robot-lease/server.txt" --output "$file" --ids 512
+)
+```
+
+確定 Server 已載入相同的 ID `512` 憑證後，先停止舊的網站程序，再於啟動前設定：
+
+```bash
+export DEMO_CONTROL_ID=512
+export DEMO_CONTROL_CREDENTIALS="$HOME/.local/share/robot-lease/demo-control.txt"
+node demo/server.js
+```
+
+此分頁的申請操作有確認提示、TTL 固定 20 秒，僅允許釋放本網站取得的租約；網站重啟後不再記得舊租約，逾期後由下次租約操作或快照查詢觸發回收。請先重建並重啟 Server 和 ROS 車隊，舊版 Server 不支援這兩項展示資源。
+
+網站只監聽本機；`DEMO_PORT` 可更改網站埠號。展示完畢在網站終端按 `Ctrl+C`。網站本機介面使用 HTTP，但專案 Client／Server 之間仍是 TLS 1.3 加密的 LSv1。重新連線測試驗證斷線後可再次連線，**不等同**驗證車隊自動重連。平台不會取代 ROS 車隊測試或完整 CTest：
+
+```bash
+python3 -E -B -m unittest discover -s demo -p 'test_runner.py' -v
+node --test demo/test_server.js
+```
 
 <div style="page-break-before: always;"></div>
 
 ## Docker 部署
 
-Docker 方式不需在宿主機安裝 ROS 2；使用 RViz 時仍需可用的 X11 或 WSLg 圖形環境。首次設定、啟動、憑證掛載及常見錯誤處理請參閱 [Docker 容器化部署指南](./Docker容器化部署指南.md)。Compose 預設使用 `7077`，不需另行啟動本機 Server。
+Docker 方式不需在宿主機安裝 ROS 2；使用 RViz 時仍需可用的 X11 或 WSLg 圖形環境。首次設定、啟動、憑證掛載及常見錯誤處理請參閱 [Docker 容器化部署指南](./Docker容器化部署指南.md)。Compose 預設使用 `17077`，不需另行啟動本機 Server。
 
 <div style="page-break-before: always;"></div>
 

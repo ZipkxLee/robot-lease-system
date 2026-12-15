@@ -4,26 +4,33 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     init: true
-    network_mode: host
+    networks:
+      - lease-net
+    ports:
+      - "127.0.0.1:17077:17077"
     shm_size: 512mb
     user: "${LEASE_UID:-1000}:${LEASE_GID:-1000}"
     environment:
+      LEASE_BIND: 0.0.0.0
       LEASE_CREDENTIALS_FILE: /run/lease/credentials.txt
       LEASE_AUDIT_LOG: /var/lib/lease/audit.jsonl
       LEASE_TLS_CERT: /run/tls/server.crt
       LEASE_TLS_KEY: /run/tls/server.key
+      LEASE_DEMO_KEYLOG: ${LEASE_DEMO_KEYLOG:-}
       LEASE_LOG_LEVEL: info
     volumes:
       - ${LEASE_DOCKER_DIR:-.}/secrets/server:/run/lease:ro
       - ${LEASE_DOCKER_DIR:-.}/tls/server:/run/tls:ro
       - ${LEASE_DOCKER_DIR:-.}/data:/var/lib/lease:rw
-    command: ["./build/lease_server", "7077"]
+    tmpfs:
+      - /run/lease-debug:uid=${LEASE_UID:-1000},gid=${LEASE_GID:-1000},mode=0700,size=32m,nosuid,nodev,noexec
+    command: ["./build/lease_server", "17077"]
     healthcheck:
       test:
         - CMD
         - python3
         - -c
-        - "import socket; s=socket.create_connection(('127.0.0.1', 7077), timeout=1); s.close()"
+        - "import socket; s=socket.create_connection(('127.0.0.1', 17077), timeout=1); s.close()"
       interval: 2s
       timeout: 2s
       retries: 10
@@ -34,7 +41,7 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     init: true
-    network_mode: host
+    network_mode: "service:lease-server"
     shm_size: 512mb
     user: "${LEASE_UID:-1000}:${LEASE_GID:-1000}"
     depends_on:
@@ -65,7 +72,7 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     init: true
-    network_mode: host
+    network_mode: "service:lease-server"
     profiles: ["bench"]
     user: "${LEASE_UID:-1000}:${LEASE_GID:-1000}"
     depends_on:
@@ -82,8 +89,12 @@ services:
       - --host
       - 127.0.0.1
       - --port
-      - "7077"
+      - "17077"
       - --threads
       - "100"
       - --iterations
       - "10"
+
+networks:
+  lease-net:
+    driver: bridge

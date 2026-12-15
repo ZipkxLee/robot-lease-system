@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lease 系統驗證展示</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="icon-nodes" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="m7 11 10-5M7 13l10 5"/></symbol>
+    <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="11" r="4"/><path d="m11 14 7 7 3-3-2-2-2 2-2-2"/></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3.2 8.2 8 10 4.8-1.8 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 7l2 5M4 12l2 5a7 7 0 0 0 12.5-2"/></symbol>
+    <symbol id="icon-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 3-8 2 2h3"/></symbol>
+    <symbol id="icon-control" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+    <symbol id="icon-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="icon-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5m7 0h7"/></symbol>
+  </svg>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="Lease Lab 首頁">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="brand-copy"><strong>LEASE<span>LAB</span></strong><small>ROBOT FLEET SYSTEM</small></span>
+      </a>
+      <div class="sidebar-heading"><span>VERIFICATION MODULES</span><span>09</span></div>
+      <nav aria-label="驗證項目" id="tabs">
+        <button data-tab="live" class="selected" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#icon-grid"/></svg><span class="nav-label">即時狀態</span><span class="nav-number">01</span></button>
+        <button data-tab="ipc"><svg class="icon" aria-hidden="true"><use href="#icon-nodes"/></svg><span class="nav-label">IPC 跨行程</span><span class="nav-number">02</span></button>
+        <button data-tab="lease"><svg class="icon" aria-hidden="true"><use href="#icon-key"/></svg><span class="nav-label">Lease 資源競爭</span><span class="nav-number">03</span></button>
+        <button data-tab="security"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg><span class="nav-label">協定與安全性</span><span class="nav-number">04</span></button>
+        <button data-tab="reliability"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg><span class="nav-label">可靠性與復原</span><span class="nav-number">05</span></button>
+        <button data-tab="stress"><svg class="icon" aria-hidden="true"><use href="#icon-pulse"/></svg><span class="nav-label">100 執行緒壓測</span><span class="nav-number">06</span></button>
+        <button data-tab="control"><svg class="icon" aria-hidden="true"><use href="#icon-control"/></svg><span class="nav-label">RViz 受控操作</span><span class="nav-number">07</span></button>
+        <button data-tab="architecture"><svg class="icon" aria-hidden="true"><use href="#icon-code"/></svg><span class="nav-label">架構與自訂協定</span><span class="nav-number">08</span></button>
+        <button data-tab="decrypt"><svg class="icon" aria-hidden="true"><use href="#icon-shield"/></svg><span class="nav-label">車隊封包解密</span><span class="nav-number">09</span></button>
+      </nav>
+      <div class="sidebar-note">
+        <div><strong>證據來源</strong><p>每次執行後顯示命令、程序輸出及相關原始碼。</p></div>
+      </div>
+      <div class="sidebar-footer"><span>LEASE SYSTEM</span><span>DEMO CONSOLE</span></div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>PROJECT</span><span class="breadcrumb-divider">/</span><strong>驗證展示台</strong></div>
+        <div class="topbar-right"><span class="topbar-caption">ROBOT LEASE SYSTEM</span><span class="local-badge">僅供本機操作</span></div>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="title">
+          <div class="hero-content">
+            <div class="hero-top"><span class="section-index" id="index">01 / LIVE STATUS</span><span class="mode" id="mode"></span></div>
+            <h1 id="title"></h1>
+            <p class="lead" id="description"></p>
+          </div>
+        </section>
+
+        <div class="section-heading"><div><span class="overline">TEST PROFILE</span><h2>測試定義</h2></div><span class="section-caption">執行前請先確認測試範圍</span></div>
+        <div class="facts">
+          <article><span class="fact-index">01 / METHOD</span><span class="fact-label">驗證方式</span><strong id="method"></strong></article>
+          <article><span class="fact-index">02 / CRITERIA</span><span class="fact-label">通過條件</span><strong id="criteria"></strong></article>
+          <article><span class="fact-index">03 / IMPACT</span><span class="fact-label">對既有車隊</span><strong id="impact"></strong></article>
+        </div>
+
+        <div class="section-heading action-heading"><div><span class="overline">EXECUTION</span><h2>執行與判定</h2></div><span class="section-caption">結果及原始紀錄來自本次請求</span></div>
+        <div class="workspace-grid">
+          <section class="run-card" id="run-card">
+            <div><span class="card-kicker">RUN SCENARIO</span><h3>執行驗證</h3><p id="run-hint"></p></div>
+            <div class="run-actions">
+              <button class="run" id="run">執行驗證 <span aria-hidden="true">▶</span></button>
+              <a class="evidence-link" href="#evidence">前往證據 ↓</a>
+            </div>
+            <button class="secondary shutdown" id="shutdown" hidden>關閉並重新啟動 Server</button>
+            <p id="shutdown-hint" hidden>此操作會中斷車隊並清除現有租約；確認後才會執行。</p>
+          </section>
+          <section class="control-card" id="control-card" hidden>
+            <div class="control-heading"><span class="control-indicator" aria-hidden="true">!</span><strong>會操作目前正在運行的 Server</strong></div>
+            <p>僅操作展示充電樁 20 與展示通道 15，不佔用車隊的資源。請使用專屬、未連線的展示 ID 512；TTL 為 20 秒。只可釋放本網站取得的租約。</p>
+            <div class="control-fields">
+              <label>資源類型<select id="resource-type"><option value="1">展示充電樁</option><option value="2">展示通道</option></select></label>
+              <label>資源編號<select id="resource-index"></select></label>
+            </div>
+            <p class="control-state" id="control-state">正在查詢本網站的展示租約…</p>
+            <div class="control-actions"><button class="run" id="acquire">申請 20 秒租約</button><button class="secondary" id="release">釋放展示租約</button></div>
+            <a class="evidence-link" href="#evidence">前往證據 ↓</a>
+          </section>
+          <section class="result" aria-live="polite">
+            <div class="result-head">
+              <div><span class="card-kicker">VERIFICATION RESULT</span><strong>驗證結果</strong></div>
+              <span class="status-pill"><span class="result-dot" id="result-dot"></span><span class="result-status" id="result-status">尚未執行</span></span>
+            </div>
+            <p class="empty" id="empty">按下「執行驗證」後，這裡會顯示實際結果與判定依據。</p>
+            <ul id="details"></ul>
+            <p class="duration" id="duration"></p>
+            <p class="run-time" id="run-time"></p>
+          </section>
+        </div>
+        <section class="evidence structured-evidence" id="security-evidence" hidden>
+          <div class="result-head">
+            <div><span class="card-kicker">SECURITY CHECKS</span><strong>逐項安全驗證</strong></div>
+          </div>
+          <p>以下是本次測試程式的操作與實際觀察，不是封包解密結果；只列出已嘗試步驟，失敗後其餘步驟不會執行。命令與程式碼列於下方證據主控台。</p>
+          <div id="security-checks"></div>
+          <div id="audit-summary"></div>
+        </section>
+        <section class="evidence structured-evidence" id="packet-evidence" hidden>
+          <div class="result-head">
+            <div><span class="card-kicker">TCPDUMP PACKET VIEW</span><strong>封包摘要分析</strong></div>
+          </div>
+          <p>此擷取先於本次後續驗證請求，不能視為那些請求的封包。方向僅依 TCP 埠號判斷；無法確認機器人身分或解密 TLS。</p>
+          <p>時間為 tcpdump 的 Unix epoch 秒數；長度為 tcpdump 輸出的 TCP 長度欄位。無法解析的行保留在下方原始輸出。</p>
+          <div id="packet-summary"></div>
+          <div id="packet-rows"></div>
+        </section>
+        <section class="evidence structured-evidence" id="decrypted-evidence" hidden>
+          <div class="result-head">
+            <div><span class="card-kicker">DECRYPTED FLEET TRAFFIC</span><strong>實際車隊封包解密</strong></div>
+          </div>
+          <p>下表來自本次擷取的 TLS 連線，使用暫時階段金鑰解密並重組 LSv1 訊息；影格和時間屬於該連線的 TCP 握手，不代表訊息發送時間。一個訊息可能跨多個封包。僅列出 Server 已接受認證的車隊 ID 1–500。</p>
+          <p>CRC 為擷取內容的重新計算結果；AUTH 成功是 Server 的回覆，並非獨立重算 HMAC。認證 nonce 與 proof 不會顯示；其他內容至多顯示前 128 bytes。完整 pcap 與階段金鑰不會傳到網站。</p>
+          <div id="decrypted-summary"></div>
+          <div id="decrypted-rows"></div>
+        </section>
+        <section class="evidence" id="evidence">
+          <div class="result-head">
+            <div><span class="card-kicker">EVIDENCE CONSOLE</span><strong>證據主控台</strong></div>
+            <span class="log-badge"><svg class="icon" aria-hidden="true"><use href="#icon-terminal"/></svg>命令 / 程序輸出</span>
+          </div>
+          <p>顯示本次執行的命令及輸出，不代表資料不可竄改。可在獨立終端重新執行所列擷取命令交叉確認；重跑會得到新的封包。</p>
+          <p class="evidence-warning">一般 tcpdump 摘要依埠號過濾，無法辨識機器人或解密 TLS；「車隊封包解密」是另行啟用的展示操作。顯示原始碼不等於證明它與執行檔完全一致。</p>
+          <p id="evidence-empty" class="evidence-empty">等待執行。完成後將依來源顯示實際輸出；執行失敗時也會保留可取得的錯誤紀錄。</p>
+          <div id="output-sections"></div>
+        </section>
+        <footer class="footer"><span class="footer-mark" aria-hidden="true">✳</span><p>驗證連接現有 Server；測試會產生連線、負載與稽核紀錄。<br>本網站使用 HTTP 僅供本機操作介面；專案 Client／Server 之間使用 TLS 加密的 LSv1，非 HTTP。</p></footer>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

@@ -78,7 +78,7 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "server_port",
-                default_value="7077",
+                default_value="17077",
                 description="Lease server port",
             ),
             DeclareLaunchArgument(

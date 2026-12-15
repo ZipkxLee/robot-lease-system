@@ -24,6 +24,8 @@ typedef struct {
   const char *host;
   const char *port;
   const char *credentials_path;
+  uint32_t first_id;
+  int demo_resources;
 } worker_args;
 
 static pthread_mutex_t start_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -96,7 +98,7 @@ static void *run_worker(void *pointer) {
     }
     int ok = fd >= 0;
     uint32_t request_id = 3;
-    uint32_t robot_id = args->thread_id + 1;
+    uint32_t robot_id = args->first_id + args->thread_id;
     if (ok && authenticate(fd, robot_id, args->credentials_path) != 0) ok = 0;
     ls_packet *reply = malloc(sizeof(*reply));
     if (!reply) ok = 0;
@@ -108,7 +110,9 @@ static void *run_worker(void *pointer) {
       uint8_t acquire[4];
       acquire[0] = (args->thread_id % 2 == 0) ? 1 : 2;
       unsigned count = acquire[0] == 1 ? LS_CHARGER_COUNT : LS_CORRIDOR_COUNT;
-      acquire[1] = (uint8_t)((args->thread_id / 2) % count);
+      acquire[1] = args->demo_resources
+          ? (acquire[0] == 1 ? LS_DEMO_CHARGER_INDEX : LS_DEMO_CORRIDOR_INDEX)
+          : (uint8_t)((args->thread_id / 2) % count);
       ls_put_u16(acquire + 2, 5);
       if (ok && request(fd, LS_OP_REQUEST_LEASE, request_id++, acquire,
                         sizeof(acquire), reply) != 0) ok = 0;
@@ -172,15 +176,16 @@ static int compare_double(const void *left, const void *right) {
 static void usage(const char *program) {
   fprintf(stderr,
           "Usage: %s [--host HOST] [--port PORT] [--threads N] "
-          "[--iterations N]\n", program);
+          "[--iterations N] [--demo-resources]\n", program);
 }
 
 int main(int argc, char **argv) {
   const char *host = "127.0.0.1";
-  const char *port = "7077";
+  const char *port = "17077";
   const char *credentials_path = getenv("LEASE_CREDENTIALS_FILE");
   unsigned thread_count = 100;
   unsigned iterations = 10;
+  int demo_resources = 0;
   for (int i = 1; i < argc; ++i) {
     if (strcmp(argv[i], "--host") == 0 && i + 1 < argc) host = argv[++i];
     else if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) port = argv[++i];
@@ -188,12 +193,14 @@ int main(int argc, char **argv) {
       thread_count = (unsigned)strtoul(argv[++i], NULL, 10);
     else if (strcmp(argv[i], "--iterations") == 0 && i + 1 < argc)
       iterations = (unsigned)strtoul(argv[++i], NULL, 10);
+    else if (strcmp(argv[i], "--demo-resources") == 0) demo_resources = 1;
     else {
       usage(argv[0]);
       return 2;
     }
   }
   if (!thread_count || thread_count > MAX_THREADS || !iterations ||
+      (demo_resources && thread_count > LS_DEMO_TEST_ID_LAST - LS_DEMO_TEST_ID_FIRST + 1u) ||
       iterations > 100000) {
     usage(argv[0]);
     return 2;
@@ -220,7 +227,8 @@ int main(int argc, char **argv) {
   }
   unsigned created = 0;
   for (unsigned i = 0; i < thread_count; ++i) {
-    args[i] = (worker_args){i, iterations, host, port, credentials_path};
+    args[i] = (worker_args){i, iterations, host, port, credentials_path,
+                            demo_resources ? LS_DEMO_TEST_ID_FIRST : 1u, demo_resources};
     int error = pthread_create(&threads[i], NULL, run_worker, &args[i]);
     if (error != 0) {
       fprintf(stderr, "pthread_create: %s\n", strerror(error));
