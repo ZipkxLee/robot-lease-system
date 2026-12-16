@@ -23,7 +23,7 @@ def decode_packets(lines):
     for line in lines:
         fields = line.rstrip("\n").split("\t")
         if len(fields) != 9:
-            raise RuntimeError("tshark 回傳的欄位數不正確。")
+            raise RuntimeError("tshark returned an unexpected number of fields.")
         frame, timestamp, stream_id, source4, destination4, source6, destination6, source_port, chunks = fields
         source = source4 or source6
         destination = destination4 or destination6
@@ -38,7 +38,7 @@ def decode_packets(lines):
             for chunk in chunks.split(","):
                 buffer.extend(bytes.fromhex(chunk.replace(":", "")))
         except ValueError as error:
-            raise RuntimeError("tshark 回傳無效的解密資料。") from error
+            raise RuntimeError("tshark returned invalid decrypted data.") from error
         while len(buffer) >= 20:
             magic, version, opcode, flags, request_id, length, checksum = struct.unpack(
                 "!4sBBHIII", buffer[:20]
@@ -69,7 +69,7 @@ def decode_packets(lines):
                 "calculated_crc": f"{computed:08x}", "crc_valid": checksum == computed,
             }
             if opcode == 1:
-                packet["payload"] = "認證內容已遮蔽"
+                packet["payload"] = "Authentication content redacted"
                 if direction == "client" and (flags & 1) == 0 and request_id == 1 and length == 40 and checksum == computed:
                     packet["robot_id"] = struct.unpack("!I", payload[:4])[0]
                 if direction == "server" and flags & 1 and request_id == 2 and length >= 4 and checksum == computed:
@@ -135,7 +135,7 @@ def follow_rows(text, connections):
         if not match or current is None:
             continue
         if server_node is None:
-            raise RuntimeError("無法判斷 tshark 解密串流的伺服器方向。")
+            raise RuntimeError("Unable to determine the server direction in the tshark-decrypted stream.")
         frame, timestamp, stream_id, client4, server4, client6, server6, client_port = current
         if int(bool(match.group(1))) == server_node:
             source4, destination4, source6, destination6, source_port = (
@@ -154,7 +154,7 @@ def cleanup(directory, entries):
     try:
         for name, device, inode in entries:
             if name != KEY_NAME and not re.fullmatch(r"capture-[0-9a-f]{24}\.pcap", name):
-                raise RuntimeError("無效的暫存檔名。")
+                raise RuntimeError("Invalid temporary file name.")
             try:
                 metadata = os.stat(name, dir_fd=fd, follow_symlinks=False)
                 if stat.S_ISREG(metadata.st_mode) and (metadata.st_dev, metadata.st_ino) == (device, inode):
@@ -167,11 +167,11 @@ def cleanup(directory, entries):
 
 def capture():
     if os.geteuid() != 0:
-        raise RuntimeError("此固定用途擷取工具需要管理者權限。")
+        raise RuntimeError("This purpose-built capture tool requires administrator privileges.")
     sudo_uid = os.environ.get("SUDO_UID")
     if sudo_uid:
         if not sudo_uid.isdecimal() or int(sudo_uid) == 0:
-            raise RuntimeError("無效的 sudo 使用者。")
+            raise RuntimeError("Invalid sudo user.")
         directory = f"/run/user/{int(sudo_uid)}/lease-demo"
     else:
         directory = "/run/lease-debug"
@@ -179,7 +179,7 @@ def capture():
     metadata = os.fstat(directory_fd)
     uid, gid = metadata.st_uid, metadata.st_gid
     if uid == 0 or (sudo_uid and uid != int(sudo_uid)) or metadata.st_mode & 0o077:
-        raise RuntimeError("展示暫存目錄必須由 Server 使用者擁有，且權限為 0700。")
+        raise RuntimeError("The demo temporary directory must be owned by the server user and have mode 0700.")
     filesystem = subprocess.run(
         ["/usr/bin/stat", "-f", "-c", "%T", f"/proc/self/fd/{directory_fd}"],
         capture_output=True, text=True, timeout=5, pass_fds=(directory_fd,),
@@ -187,7 +187,7 @@ def capture():
     )
     if filesystem.returncode or filesystem.stdout.strip() not in ("tmpfs", "ramfs"):
         os.close(directory_fd)
-        raise RuntimeError("展示暫存目錄必須位於 tmpfs 或 ramfs。")
+        raise RuntimeError("The demo temporary directory must be on tmpfs or ramfs.")
     capture_name = "capture-" + os.urandom(12).hex() + ".pcap"
     entries = []
     tcpdump = None
@@ -226,19 +226,19 @@ def capture():
         while True:
             line = tcpdump.stderr.readline()
             if not line:
-                raise RuntimeError("tcpdump 未能開始擷取。")
+                raise RuntimeError("tcpdump failed to start capturing.")
             if b"listening on" in line:
                 break
         print("READY", flush=True)
         stderr = tcpdump.communicate(timeout=CAPTURE_SECONDS + 5)[1]
         if tcpdump.returncode not in (0, 124):
-            raise RuntimeError(f"tcpdump 失敗（結束碼 {tcpdump.returncode}）：{stderr.decode(errors='replace')[-1000:]}")
+            raise RuntimeError(f"tcpdump failed (exit code {tcpdump.returncode}): {stderr.decode(errors='replace')[-1000:]}")
         drop_privileges()
         file_path = f"/proc/self/fd/{directory_fd}/{capture_name}"
         key_path = f"/proc/self/fd/{directory_fd}/{KEY_NAME}"
         key_stat = os.stat(KEY_NAME, dir_fd=directory_fd, follow_symlinks=False)
         if key_stat.st_size == 0:
-            raise RuntimeError("未取得新連線的 TLS 階段金鑰；請確認 Server 已啟用展示模式並重新連線車隊。")
+            raise RuntimeError("No TLS session keys were captured for a new connection; verify that server demo mode is enabled and reconnect the fleet.")
         metadata_command = [
             "/usr/bin/tshark", "-r", file_path, "-Y",
             "tcp.flags.syn == 1 && tcp.flags.ack == 0 && tcp.dstport == 17077",
@@ -251,16 +251,16 @@ def capture():
                                          pass_fds=(directory_fd,),
                                          env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
         if metadata_result.returncode:
-            raise RuntimeError(f"tshark 無法讀取 TCP 握手：{metadata_result.stderr[-1000:]}")
+            raise RuntimeError(f"tshark could not read the TCP handshake: {metadata_result.stderr[-1000:]}")
         connections = {}
         for line in metadata_result.stdout.splitlines():
             fields = line.split("\t")
             if len(fields) != 8 or not fields[2].isdecimal():
-                raise RuntimeError("tshark 回傳的 TCP 握手欄位不正確。")
+                raise RuntimeError("tshark returned invalid TCP handshake fields.")
             connections.setdefault(fields[2], fields)
         connections = dict(list(connections.items())[:150])
         if not connections:
-            raise RuntimeError("擷取中沒有完整的新 TCP 連線，請確認車隊重新連線時機。")
+            raise RuntimeError("No complete new TCP connection was captured; verify when the fleet reconnects.")
         command = [
             "/usr/bin/tshark", "-r", file_path, "-o", f"tls.keylog_file:{key_path}",
             "-o", "tls.desegment_ssl_application_data:FALSE",
@@ -272,11 +272,11 @@ def capture():
                                 pass_fds=(directory_fd,),
                                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
         if result.returncode:
-            raise RuntimeError(f"tshark 解密失敗（結束碼 {result.returncode}）：{result.stderr[-1000:]}")
+            raise RuntimeError(f"tshark decryption failed (exit code {result.returncode}): {result.stderr[-1000:]}")
         evidence = decode_packets(follow_rows(result.stdout, connections))
         if not evidence["streams"]:
-            raise RuntimeError("未在本次擷取中解密並確認車隊連線；"
-                               f"解析統計={evidence['diagnostics']}；"
+            raise RuntimeError("No fleet connection was decrypted and confirmed in this capture; "
+                               f"parse diagnostics={evidence['diagnostics']}; "
                                f"tcpdump={stderr.decode(errors='replace')[-500:]}")
         evidence["capture_stats"] = stderr.decode(errors="replace")[-500:]
         return evidence
@@ -297,12 +297,12 @@ def capture():
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "--cleanup":
         if os.geteuid() == 0:
-            raise RuntimeError("清理程序不可使用 root 身分。")
+            raise RuntimeError("The cleanup process must not run as root.")
         time.sleep(CAPTURE_SECONDS + 120)
         cleanup(sys.argv[2], json.loads(sys.argv[3]))
         return
     if len(sys.argv) != 1:
-        raise RuntimeError("此工具不接受參數。")
+        raise RuntimeError("This tool does not accept arguments.")
     print(json.dumps({"ok": True, **capture()}, ensure_ascii=False))
 
 

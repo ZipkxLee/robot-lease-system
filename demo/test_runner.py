@@ -34,9 +34,9 @@ class LiveSnapshotTest(unittest.TestCase):
                 self.assertEqual(status, runner.lease.OK)
                 with patch.dict(os.environ, settings):
                     details = runner.live_snapshot()
-                self.assertTrue(any("充電樁 0：持有者 41" in line for line in details))
+                self.assertTrue(any("Charger 0: owner 41" in line for line in details))
                 with patch.dict(os.environ, {**settings, "DEMO_OBSERVER_ID": "41"}):
-                    with self.assertRaisesRegex(RuntimeError, "純唯讀觀察者"):
+                    with self.assertRaisesRegex(RuntimeError, "read-only observer"):
                         runner.live_snapshot()
 
 
@@ -74,7 +74,7 @@ class LiveCaptureTest(unittest.TestCase):
         )
         self.assertIn(packet, evidence["capture_log"])
         self.assertEqual(evidence["packet_summary"]["packet_count"], 1)
-        self.assertTrue(any("1 筆" in item for item in details))
+        self.assertTrue(any("Captured 1 packets" in item for item in details))
 
     def test_docker_capture_runs_inside_server_network_namespace(self):
         robots = {101: (0, runner.lease.ROBOT_FLAG_CONNECTED)}
@@ -94,13 +94,13 @@ class LiveCaptureTest(unittest.TestCase):
 
     def test_capture_rejects_wrong_port_no_fleet_and_capture_failure(self):
         with patch.object(runner, "live_settings", return_value=(7077, 2000)):
-            with self.assertRaisesRegex(RuntimeError, "固定監聽"):
+            with self.assertRaisesRegex(RuntimeError, "listens only on local TCP port"):
                 runner.capture_live_traffic({})
         with patch.object(runner, "live_settings", return_value=(17077, 2000)), \
                 patch.object(runner, "read_live_snapshot",
                              return_value=("TLSv1.3", 1, {}, {})), \
                 patch.object(runner.subprocess, "run") as capture:
-            with self.assertRaisesRegex(RuntimeError, "沒有連線中"):
+            with self.assertRaisesRegex(RuntimeError, "No fleet robot"):
                 runner.capture_live_traffic({})
             capture.assert_not_called()
         result = subprocess.CompletedProcess([], 1, stdout="", stderr="permission denied")
@@ -110,7 +110,7 @@ class LiveCaptureTest(unittest.TestCase):
                              return_value=("TLSv1.3", 1, robots, {})), \
                 patch.object(runner.subprocess, "run", return_value=result):
             evidence = {}
-            with self.assertRaisesRegex(RuntimeError, "擷取失敗"):
+            with self.assertRaisesRegex(RuntimeError, "Packet capture failed"):
                 runner.capture_live_traffic(evidence)
             self.assertIn("permission denied", evidence["capture_log"])
         empty = subprocess.CompletedProcess([], 0, stdout="", stderr="0 packets captured")
@@ -118,7 +118,7 @@ class LiveCaptureTest(unittest.TestCase):
                 patch.object(runner, "read_live_snapshot",
                              return_value=("TLSv1.3", 1, robots, {})), \
                 patch.object(runner.subprocess, "run", return_value=empty):
-            with self.assertRaisesRegex(RuntimeError, "未擷取到"):
+            with self.assertRaisesRegex(RuntimeError, "No TCP 17077 traffic was captured"):
                 runner.capture_live_traffic({})
 
 
@@ -139,8 +139,8 @@ class DecryptedCaptureTest(unittest.TestCase):
                 patch.object(runner.select, "select", return_value=([process.stdout], [], [])):
             evidence = {}
             details = runner.capture_decrypted_fleet(evidence)
-        self.assertIn("0 台", details[0])
-        self.assertIn("1 台", details[0])
+        self.assertIn("before capture: 0", details[0])
+        self.assertIn("post-capture snapshot: 1", details[0])
         self.assertIn("1 packet captured", evidence["capture_log"])
 
     def test_refuses_to_restart_fleet_when_compose_port_differs(self):
@@ -151,7 +151,7 @@ class DecryptedCaptureTest(unittest.TestCase):
                 patch.object(runner, "run_command",
                              side_effect=["server-id", "fleet-id", "127.0.0.1:19000"]), \
                 patch.object(runner.subprocess, "Popen") as start:
-            with self.assertRaisesRegex(RuntimeError, "發布埠與目標不符"):
+            with self.assertRaisesRegex(RuntimeError, "published port does not match the target"):
                 runner.capture_decrypted_fleet({})
             start.assert_not_called()
 
@@ -187,7 +187,7 @@ class LiveControlTest(unittest.TestCase):
             }
             with patch.dict(os.environ, settings):
                 with contextlib.closing(runner.lease.connect_and_auth(port, 512)):
-                    with self.assertRaisesRegex(RuntimeError, "正在線上或已有租約"):
+                    with self.assertRaisesRegex(RuntimeError, "online or already holds a lease"):
                         runner.live_control("acquire", 1, 20, None, {})
                 deadline = time.monotonic() + 4
                 while True:
@@ -200,11 +200,11 @@ class LiveControlTest(unittest.TestCase):
                 with patch.dict(os.environ, {
                     "DEMO_CONTROL_CREDENTIALS": environment["LEASE_CREDENTIALS_FILE"],
                 }):
-                    with self.assertRaisesRegex(RuntimeError, "只能包含指定"):
+                    with self.assertRaisesRegex(RuntimeError, "must contain only the specified"):
                         runner.live_control("acquire", 1, 20, None, {})
                 with contextlib.closing(runner.lease.connect_and_auth(port, 41)) as owner:
                     self.assertEqual(runner.lease.acquire(owner, 41, 1, 0)[0], runner.lease.OK)
-                    with self.assertRaisesRegex(RuntimeError, "僅允許展示"):
+                    with self.assertRaisesRegex(RuntimeError, "limited to demo charger"):
                         runner.live_control("acquire", 1, 0, None, {})
                     for resource_type, index in ((1, 20), (2, 15)):
                         self.assertEqual(
@@ -214,7 +214,7 @@ class LiveControlTest(unittest.TestCase):
                         evidence = {}
                         runner.live_control("acquire", resource_type, index, None, evidence)
                         lease_id = int(evidence["lease_id"])
-                        with self.assertRaisesRegex(RuntimeError, "未送出釋放"):
+                        with self.assertRaisesRegex(RuntimeError, "No release request was sent"):
                             runner.live_control("release", resource_type, index, lease_id + 1, {})
                         release_evidence = {}
                         runner.live_control("release", resource_type, index, lease_id, release_evidence)
@@ -279,16 +279,16 @@ class LiveVerificationTest(unittest.TestCase):
                 "LEASE_SERVER_PORT": str(port),
             }
             with patch.dict(os.environ, settings):
-                with self.assertRaisesRegex(RuntimeError, "只能包含 ID 601–700"):
+                with self.assertRaisesRegex(RuntimeError, "may contain only robot credentials for IDs 601–700"):
                     runner.live_test_settings()
 
     def test_failed_security_step_keeps_actual_observation(self):
         evidence = {}
-        with self.assertRaisesRegex(RuntimeError, "驗證失敗"):
+        with self.assertRaisesRegex(RuntimeError, "verification failed"):
             runner.security_check(evidence, "test", "operation", "expected",
-                                  lambda: ("實際狀態=7", False))
+                                  lambda: ("Actual status=7", False))
         self.assertFalse(evidence["security_checks"][0]["passed"])
-        self.assertEqual(evidence["security_checks"][0]["observed"], "實際狀態=7")
+        self.assertEqual(evidence["security_checks"][0]["observed"], "Actual status=7")
         def refused():
             raise ConnectionRefusedError("refused")
         with self.assertRaises(ConnectionRefusedError):
@@ -339,7 +339,7 @@ class ShutdownTest(unittest.TestCase):
                         self.assertTrue(runner.live_shutdown(evidence))
                         self.assertIn("server.stopped", evidence["server_log"])
                     else:
-                        with self.assertRaisesRegex(RuntimeError, "關閉驗證失敗"):
+                        with self.assertRaisesRegex(RuntimeError, "Shutdown verification failed"):
                             runner.live_shutdown(evidence)
                 self.assertTrue(any("up" in command for command in commands))
                 self.assertTrue(any("restart" in command for command in commands))

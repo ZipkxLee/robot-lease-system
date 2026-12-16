@@ -60,7 +60,7 @@ class DecodeCaptureTest(unittest.TestCase):
         self.assertEqual(evidence["packet_count"], 3)
         self.assertTrue(all(item["robot_id"] == 101 for item in evidence["packets"]))
         self.assertTrue(all(item["crc_valid"] for item in evidence["packets"]))
-        self.assertEqual(evidence["packets"][0]["payload"], "認證內容已遮蔽")
+        self.assertEqual(evidence["packets"][0]["payload"], "Authentication content redacted")
         self.assertNotIn(private_proof[:32].hex(), json.dumps(evidence))
         self.assertEqual(evidence["packets"][-1]["opcode"], 6)
 

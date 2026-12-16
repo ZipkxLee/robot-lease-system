@@ -2,58 +2,58 @@
 
 const tabs = {
   live: {
-    index: '01 / LIVE STATUS', mode: '既有 Server · 唯讀',
-    title: '即時系統狀態', description: '連接目前執行中的 Server，查看機器人與共享資源快照。',
-    method: 'TLS 1.3 + HMAC 唯讀身分', criteria: '驗證成功並讀取 GET_SYSINFO',
-    impact: '不申請或釋放租約', hint: '需要已啟動的 Server、CA 與唯讀觀察者憑證；連線及稽核計數可能增加。',
+    index: '01 / LIVE STATUS', mode: 'Existing server · read-only',
+    title: 'Live System Status', description: 'Connect to the running server to view robot and shared-resource snapshots.',
+    method: 'TLS 1.3 + HMAC read-only identity', criteria: 'Authentication succeeds and GET_SYSINFO is read',
+    impact: 'Does not acquire or release leases', hint: 'Requires a running server, CA, and read-only observer certificate; connection and audit counters may increase.',
   },
   ipc: {
-    index: '02 / INTER-PROCESS COMMUNICATION', mode: '既有 Server · 展示資源',
-    title: 'IPC 跨行程狀態同步', description: '觀察多個 worker 行程，驗證不同連線是否能看到同一份共享租約狀態。',
-    method: '觀察 worker PID 與跨連線快照', criteria: '狀態一致、資源互斥',
-    impact: '使用展示資源與測試身分', hint: '連接既有 Server，以專用 ID 競爭展示充電樁並確認狀態。',
+    index: '02 / INTER-PROCESS COMMUNICATION', mode: 'Existing server · demo resources',
+    title: 'Cross-Process IPC State', description: 'Observe multiple worker processes and verify that separate connections see the same shared lease state.',
+    method: 'Observe worker PIDs and cross-connection snapshots', criteria: 'Consistent state and exclusive resource ownership',
+    impact: 'Uses demo resources and test identities', hint: 'Connect to the existing server, contend for the demo charger with dedicated IDs, and verify the state.',
   },
   lease: {
-    index: '03 / LEASE POLICY', mode: '既有 Server · 展示資源',
-    title: '租約互斥與期限', description: '重現高併發資源競爭、通道容量及 TTL 過期後的回收。',
-    method: '100 個連線同時競爭', criteria: '充電樁 1／100，通道 5／100',
-    impact: '100 個連線會增加 Server 負載', hint: '使用專用測試 ID 和展示資源，並等待 TTL 到期。',
+    index: '03 / LEASE POLICY', mode: 'Existing server · demo resources',
+    title: 'Lease Exclusivity and Expiration', description: 'Reproduce concurrent resource contention, channel capacity, and reclamation after TTL expiration.',
+    method: '100 simultaneous connections', criteria: 'Charger: 1/100; channel: 5/100',
+    impact: '100 connections increase server load', hint: 'Use dedicated test IDs and demo resources, then wait for the TTL to expire.',
   },
   security: {
-    index: '04 / SECURITY', mode: '既有 Server · 車隊擷取與負向測試',
-    title: '協定與安全性', description: '擷取正在運作的車隊埠流量，並對同一個 Server 驗證不合法請求。',
-    method: 'tcpdump + TLS、CRC、HMAC 負向測試', criteria: '擷取到流量且負向測試通過',
-    impact: '連線及安全稽核紀錄增加', hint: '需先啟動車隊並設定受限擷取權限；TLS 載荷不會解密。',
+    index: '04 / SECURITY', mode: 'Existing server · fleet capture and negative tests',
+    title: 'Protocol and Security', description: 'Capture traffic on the active fleet port and validate malformed requests against the same server.',
+    method: 'tcpdump + TLS, CRC, and HMAC negative tests', criteria: 'Traffic is captured and negative tests pass',
+    impact: 'Adds connections and security audit events', hint: 'Start the fleet and configure restricted capture permissions first; TLS payloads are not decrypted.',
   },
   reliability: {
-    index: '05 / RELIABILITY', mode: '既有 Server · 展示身分',
-    title: '斷線與重新連線', description: '驗證展示 Client 斷線後可重新驗證，以及租約到期回收。',
-    method: 'Heartbeat、重新連線、TTL', criteria: '重連成功、TTL 回收',
-    impact: '使用展示資源與測試身分', hint: '此測試不會關閉 Server，也不代表已測試車隊自動重連。',
+    index: '05 / RELIABILITY', mode: 'Existing server · demo identity',
+    title: 'Disconnect and Reconnect', description: 'Verify that a demo client can reauthenticate after disconnecting and that expired leases are reclaimed.',
+    method: 'Heartbeat, reconnect, and TTL', criteria: 'Reconnect succeeds and TTL reclamation occurs',
+    impact: 'Uses demo resources and test identities', hint: 'This test does not shut down the server and does not verify automatic fleet reconnection.',
   },
   stress: {
-    index: '06 / CONCURRENCY', mode: '既有 Server · 展示資源',
-    title: '100 執行緒壓力測試', description: '執行專案原有 C pthread 壓測 Client，呈現真實效能統計。',
-    method: '100 threads × 2 iterations', criteria: '200 次完成、0 次失敗',
-    impact: '100 個執行緒會增加 Server 負載', hint: '使用專用測試 ID 和展示資源；結果數值依電腦效能而異。',
+    index: '06 / CONCURRENCY', mode: 'Existing server · demo resources',
+    title: '100-Thread Stress Test', description: 'Run the project’s existing C pthread stress-test client and display measured performance statistics.',
+    method: '100 threads × 2 iterations', criteria: '200 completed, 0 failed',
+    impact: '100 threads increase server load', hint: 'Use dedicated test IDs and demo resources; results vary by machine performance.',
   },
   control: {
-    index: '07 / LIVE RVIZ CONTROL', mode: '既有 Server · 會改變租約',
-    title: 'RViz 受控租約展示', description: '操作目前 Server 的展示專用資源，在 RViz 觀察標記變化。',
-    method: '專屬展示 ID + 20 秒租約', criteria: 'Server 核發後快照確認；可手動釋放',
-    impact: '不佔用車隊資源', hint: '',
+    index: '07 / LIVE RVIZ CONTROL', mode: 'Existing server · modifies leases',
+    title: 'Controlled RViz Lease Demo', description: 'Operate demo-only resources on the current server and observe marker changes in RViz.',
+    method: 'Dedicated demo ID + 20-second lease', criteria: 'Confirmed in snapshot after server grant; can be released manually',
+    impact: 'Does not occupy fleet resources', hint: '',
   },
   architecture: {
-    index: '08 / ARCHITECTURE & PROTOCOL', mode: '既有 Server · 擷取與協定測試',
-    title: '模組化與自訂協定', description: '擷取車隊埠流量，並對既有 Server 檢查共用函式庫與 LSv1。',
-    method: 'tcpdump、ldd 與 Server Heartbeat', criteria: '擷取到流量且協定檢查通過',
-    impact: '測試連線與被動擷取', hint: 'TLS 載荷不會解密；ldd 顯示執行環境解析的函式庫。',
+    index: '08 / ARCHITECTURE & PROTOCOL', mode: 'Existing server · capture and protocol tests',
+    title: 'Modularity and Custom Protocol', description: 'Capture fleet-port traffic and inspect the shared library and LSv1 against the existing server.',
+    method: 'tcpdump, ldd, and server Heartbeat', criteria: 'Traffic captured and protocol checks passed',
+    impact: 'Test connections and passive capture', hint: 'TLS payloads are not decrypted; ldd shows libraries resolved by the runtime environment.',
   },
   decrypt: {
-    index: '09 / DECRYPTED FLEET TRAFFIC', mode: '既有 Server · 本機敏感診斷',
-    title: '車隊封包解密', description: '擷取新建立的實際車隊 TLS 連線，解密並顯示 LSv1 訊息與 CRC。',
-    method: 'tcpdump + 階段金鑰 + tshark', criteria: '辨識已認證的車隊連線',
-    impact: '車隊會暫時中斷；租約可能到期', hint: '需要先啟用 Server 展示模式。Docker 會自動重啟車隊；原生模式請先停止車隊，按鈕執行後在 30 秒內手動啟動。',
+    index: '09 / DECRYPTED FLEET TRAFFIC', mode: 'Existing server · sensitive local diagnostics',
+    title: 'Fleet Packet Decryption', description: 'Capture a newly established fleet TLS connection, decrypt it, and display LSv1 messages and CRCs.',
+    method: 'tcpdump + session keys + tshark', criteria: 'Identify an authenticated fleet connection',
+    impact: 'The fleet is temporarily interrupted; leases may expire', hint: 'Enable server demo mode first. Docker restarts the fleet automatically; in native mode, stop the fleet first and restart it manually within 30 seconds after starting this action.',
   },
 };
 
@@ -107,20 +107,20 @@ function renderStructuredEvidence(result) {
   byId('security-evidence').hidden = !securityChecks.length;
   if (securityChecks.length) {
     const rows = securityChecks.map((check) => [
-      check.label, check.operation, check.expected, check.observed, check.passed ? '通過' : '未通過',
+      check.label, check.operation, check.expected, check.observed, check.passed ? 'Passed' : 'Failed',
     ]);
-    checks.append(evidenceTable(['項目', '實際操作', '預期結果', '測試端觀察', '判定'], rows, '逐項安全驗證'));
+    checks.append(evidenceTable(['Check', 'Operation', 'Expected result', 'Observed by test client', 'Result'], rows, 'Security checks'));
     if (Array.isArray(result.audit_events)) {
       const info = document.createElement('p');
-      info.textContent = `Server 稽核紀錄：本次範圍共 ${result.audit_event_count} 筆，以下列出最後 ${result.audit_events.length} 筆。事件依 ID 過濾；觀察者可能由其他程序共用，不能單憑時間將事件歸屬特定連線。TLS／CRC 關閉事件不一定出現在此清單。`;
+      info.textContent = `Server audit events: ${result.audit_event_count} in this scope; showing the latest ${result.audit_events.length}. Events are filtered by ID. Observers may be shared by other processes, so timestamps alone cannot attribute an event to a specific connection. TLS/CRC shutdown events may not appear in this list.`;
       audit.append(info);
       if (result.audit_events.length) {
         audit.append(evidenceTable(
-          ['Server 時間', '事件', 'PID', '身分 ID', 'OpCode', 'Status'],
+          ['Server time', 'Event', 'PID', 'Identity ID', 'OpCode', 'Status'],
           result.audit_events.map((event) => [
             event.time, event.event, event.pid, event.robot_id, event.opcode, event.status,
           ]),
-          'Server 稽核事件（原始 JSONL 見下方）',
+          'Server audit events (raw JSONL below)',
         ));
       }
     }
@@ -134,15 +134,15 @@ function renderStructuredEvidence(result) {
     }
     const info = document.createElement('p');
     info.className = 'packet-counts';
-    info.textContent = `擷取 ${summary.packet_count} 筆；可解析 ${summary.parsed_count} 筆，未解析 ${summary.unparsed_count} 筆。可解析項目中：送往 :17077 ${directions.to_server}、來自 :17077 ${directions.from_server}、方向不明 ${directions.unknown}。`;
+    info.textContent = `Captured ${summary.packet_count}; parsed ${summary.parsed_count}; unparsed ${summary.unparsed_count}. Among parsed packets: to :17077 ${directions.to_server}, from :17077 ${directions.from_server}, direction unknown ${directions.unknown}.`;
     packetSummary.append(info);
     if (summary.packets.length) {
-      const labels = { to_server: '→ :17077', from_server: ':17077 →', unknown: '不明' };
+      const labels = { to_server: '→ :17077', from_server: ':17077 →', unknown: 'Unknown' };
       packetRows.append(evidenceTable(
-        ['時間（epoch 秒）', 'IP', '來源', '目的地', 'TCP 長度', '方向'],
+        ['Time (epoch seconds)', 'IP', 'Source', 'Destination', 'TCP length', 'Direction'],
         summary.packets.map(([timestamp, protocol, source, destination, length, direction]) =>
-          [timestamp, protocol, source, destination, length, labels[direction] || '不明']),
-        '依 tcpdump 原始輸出解析的封包',
+          [timestamp, protocol, source, destination, length, labels[direction] || 'Unknown']),
+        'Packets parsed from raw tcpdump output',
       ));
     }
   }
@@ -154,18 +154,18 @@ function renderStructuredEvidence(result) {
   byId('decrypted-evidence').hidden = !decrypted || !Array.isArray(decrypted.packets);
   if (!byId('decrypted-evidence').hidden) {
     const info = document.createElement('p');
-    info.textContent = `已認證車隊連線 ${decrypted.streams} 條；LSv1 訊息 ${decrypted.packet_count} 個；顯示 ${decrypted.packets.length} 個。`;
+    info.textContent = `Authenticated fleet connections: ${decrypted.streams}; LSv1 messages: ${decrypted.packet_count}; displayed: ${decrypted.packets.length}.`;
     decryptedSummary.append(info);
     decryptedRows.append(evidenceTable(
-      ['握手影格', '連線時間（epoch 秒）', 'TCP 串流', '機器人 ID', '方向', '來源 → 目的', 'OpCode', 'Request ID', 'Server Status', 'Header（hex）', 'CRC／重算', '解密 Payload（hex）'],
+      ['Handshake frame', 'Connection time (epoch seconds)', 'TCP stream', 'Robot ID', 'Direction', 'Source → destination', 'OpCode', 'Request ID', 'Server status', 'Header (hex)', 'CRC/recomputed', 'Decrypted payload (hex)'],
       decrypted.packets.map((packet) => [
         packet.frame, packet.time, packet.stream, packet.robot_id,
         packet.direction === 'client' ? 'Client → Server' : 'Server → Client',
         `${packet.source} → ${packet.destination}`, packet.opcode, packet.request_id, packet.status,
-        packet.header_hex, `${packet.crc} / ${packet.calculated_crc} ${packet.crc_valid ? '一致' : '不一致'}`,
+        packet.header_hex, `${packet.crc} / ${packet.calculated_crc} ${packet.crc_valid ? 'Match' : 'Mismatch'}`,
         packet.opcode === 1 ? packet.payload :
-          `${packet.payload || '（空）'}${packet.payload_truncated ? '…（截斷）' : ''}`,
-      ]), '由解密 TCP 串流重組的 LSv1 訊息',
+          `${packet.payload || '(empty)'}${packet.payload_truncated ? '… (truncated)' : ''}`,
+      ]), 'LSv1 messages reassembled from decrypted TCP streams',
     ));
   }
 }
@@ -181,8 +181,8 @@ function render() {
   byId('shutdown').hidden = selected !== 'reliability';
   byId('shutdown-hint').hidden = selected !== 'reliability';
   byId('control-state').textContent = controlLease ?
-    `本網站持有：${controlLease.type === '1' ? '充電樁' : '通道'} ${controlLease.index}，租約 ${controlLease.id}；租約可能已到期。` :
-    '本網站目前沒有可手動釋放的展示租約。';
+    `Held by this website: ${controlLease.type === '1' ? 'charger' : 'channel'} ${controlLease.index}, lease ${controlLease.id}; the lease may have expired.` :
+    'This website has no demo lease available for manual release.';
   document.querySelectorAll('[data-tab]').forEach((button) => {
     const current = button.dataset.tab === selected;
     button.classList.toggle('selected', current);
@@ -195,41 +195,41 @@ function render() {
   byId('output-sections').replaceChildren();
   byId('evidence-empty').hidden = false;
   byId('evidence-empty').textContent = result && result.running ?
-    '驗證執行中；程序結束後顯示本次輸出。' :
-    '目前沒有可顯示的程序輸出。執行後將依來源顯示紀錄；失敗時也會保留可取得的錯誤。';
+    'Verification is running; output will appear when the process exits.' :
+    'No process output is available yet. After execution, records will be shown by source; available error details are retained on failure.';
   byId('empty').textContent = selected === 'control' ?
-    '確認操作後，這裡會顯示 Server 的回覆及驗證依據。' :
-    '按下「執行驗證」後，這裡會顯示實際結果與判定依據。';
+    'After confirming the operation, the server response and verification evidence will appear here.' :
+    'Select “Run verification” to see the actual result and supporting evidence here.';
   byId('empty').hidden = Boolean(result);
   byId('duration').textContent = '';
   byId('run-time').textContent = '';
   byId('result-dot').className = 'result-dot';
-  byId('result-status').textContent = '尚未執行';
+  byId('result-status').textContent = 'Not run';
   if (result) {
-    byId('result-status').textContent = result.running ? '執行中…' : result.ok ? '通過' : '未通過';
+    byId('result-status').textContent = result.running ? 'Running…' : result.ok ? 'Passed' : 'Failed';
     byId('result-dot').classList.add(result.running ? 'pending' : result.ok ? 'passed' : 'failed');
-    const details = result.running ? ['正在執行真實驗證，請稍候。'] :
-      result.ok ? result.details : [result.error || '未取得錯誤訊息。'];
+    const details = result.running ? ['Verification is running. Please wait.'] :
+      result.ok ? result.details : [result.error || 'No error message was returned.'];
     for (const detail of details) {
       const item = document.createElement('li');
       item.textContent = detail;
       byId('details').append(item);
     }
     if (Number.isFinite(result.duration_ms)) {
-      byId('duration').textContent = `耗時 ${(result.duration_ms / 1000).toFixed(2)} 秒`;
+      byId('duration').textContent = `Duration: ${(result.duration_ms / 1000).toFixed(2)} seconds`;
     }
     if (result.startedAt) {
-      byId('run-time').textContent = `本次請求：${result.startedAt}${result.endedAt ? ` → ${result.endedAt}` : ' → 執行中'}（瀏覽器本地時間）`;
+      byId('run-time').textContent = `This request: ${result.startedAt}${result.endedAt ? ` → ${result.endedAt}` : ' → running'} (browser local time)`;
     }
     if (!result.running) {
       for (const [label, source, output] of [
-        ['實際執行命令', 'NODE → PYTHON', result.command],
-        ['車隊埠封包擷取', 'TCPDUMP · 真實流量', result.capture_log],
-        ['測試流程與 Client 輸出', 'PYTHON STDERR', result.runner_stderr],
-        ['Server 日誌', 'SERVER LOG', result.server_log],
+        ['Executed command', 'NODE → PYTHON', result.command],
+        ['Fleet-port packet capture', 'TCPDUMP · LIVE TRAFFIC', result.capture_log],
+        ['Test flow and client output', 'PYTHON STDERR', result.runner_stderr],
+        ['Server log', 'SERVER LOG', result.server_log],
         ...(Array.isArray(result.source_code) ? result.source_code.map((source) =>
           [source.label, 'SOURCE CODE', source.text]) : []),
-        ['測試程序原始回傳', 'PYTHON STDOUT / JSON', result.runner_stdout],
+        ['Raw test-process response', 'PYTHON STDOUT / JSON', result.runner_stdout],
       ]) {
         if (!output) continue;
         byId('evidence-empty').hidden = true;
@@ -253,7 +253,7 @@ function render() {
   byId('shutdown').disabled = running;
   byId('acquire').disabled = running;
   byId('release').disabled = running || !controlLease;
-  byId('run').firstChild.textContent = running ? '驗證進行中 ' : '執行驗證 ';
+  byId('run').firstChild.textContent = running ? 'Verification running ' : 'Run verification ';
 }
 
 document.querySelectorAll('[data-tab]').forEach((button) => {
@@ -282,7 +282,7 @@ async function updateControlState() {
     controlLease = state.lease;
     render();
   } catch (error) {
-    results.control = { ok: false, error: `無法讀取操作狀態：${error.message}` };
+    results.control = { ok: false, error: `Unable to read operation status: ${error.message}` };
     render();
   }
 }
@@ -291,9 +291,9 @@ async function control(action) {
   if (running) return;
   const type = byId('resource-type').value;
   const index = byId('resource-index').value;
-  const name = type === '1' ? '展示充電樁' : '展示通道';
-  const operation = action === 'acquire' ? '申請 20 秒租約' : '釋放本網站的展示租約';
-  if (!window.confirm(`即將對現有 Server 的${name} ${index} ${operation}。確定繼續？`)) return;
+  const name = type === '1' ? 'demo charger' : 'demo channel';
+  const operation = action === 'acquire' ? 'acquire a 20-second lease' : 'release this website’s demo lease';
+  if (!window.confirm(`About to ${operation} for ${name} ${index} on the existing server. Continue?`)) return;
   const startedAt = new Date().toLocaleString();
   running = true;
   results.control = { running: true, startedAt };
@@ -307,7 +307,7 @@ async function control(action) {
       { ...result, ok: false, error: result.error || `HTTP ${response.status}` };
     if ('control_lease' in result) controlLease = result.control_lease;
   } catch (error) {
-    results.control = { ok: false, error: `無法取得操作結果：${error.message}` };
+    results.control = { ok: false, error: `Unable to retrieve operation result: ${error.message}` };
   } finally {
     results.control.startedAt = startedAt;
     results.control.endedAt = new Date().toLocaleString();
@@ -335,7 +335,7 @@ async function runScenario(scenario, resultKey) {
     results[resultKey] = response.ok && result.ok ? result :
       { ...result, ok: false, error: result.error || `HTTP ${response.status}` };
   } catch (error) {
-    results[resultKey] = { ok: false, error: `無法取得驗證結果：${error.message}` };
+    results[resultKey] = { ok: false, error: `Unable to retrieve verification result: ${error.message}` };
   } finally {
     results[resultKey].startedAt = startedAt;
     results[resultKey].endedAt = new Date().toLocaleString();
@@ -346,13 +346,13 @@ async function runScenario(scenario, resultKey) {
 
 byId('run').addEventListener('click', () => {
   if (selected === 'decrypt' && !window.confirm(
-    '將啟用敏感的 TLS 階段金鑰擷取。Docker 模式會重新啟動車隊；原生模式請先停止車隊，並在按鈕執行後 30 秒內手動啟動。租約可能到期，確定繼續？')) return;
+    'This enables sensitive TLS session-key capture. Docker mode restarts the fleet; in native mode, stop the fleet first and restart it manually within 30 seconds after starting this action. Leases may expire. Continue?')) return;
   runScenario(selected, selected);
 });
 byId('shutdown').addEventListener('click', () => {
   if (running) return;
-  if (!window.confirm('將停止現有 Docker Server 和中斷車隊，並清除所有現有租約。是否繼續？')) return;
-  if (!window.confirm('再次確認：測試會嘗試重新啟動 Server 和車隊，但恢復仍可能失敗。確定執行？')) return;
+  if (!window.confirm('This will stop the existing Docker server, interrupt the fleet, and clear all current leases. Continue?')) return;
+  if (!window.confirm('Confirm again: the test will attempt to restart the server and fleet, but recovery may fail. Run it?')) return;
   controlLease = null;
   runScenario('shutdown', 'reliability');
 });

@@ -273,7 +273,7 @@ class LeaseVisualizer final : public rclcpp::Node {
           visualization_msgs::msg::Marker::TEXT_VIEW_FACING,
           (bounds.min_x + bounds.max_x) / 2.0, 7.8, 0.18,
           0.0, 0.0, 0.36, color(0.90f, 0.72f, 1.0f),
-          "服務區 " + std::to_string(i + 1)));
+          "Service Area " + std::to_string(i + 1)));
     }
     array.markers.push_back(std::move(zone_boundaries));
 
@@ -314,7 +314,7 @@ class LeaseVisualizer final : public rclcpp::Node {
           static_cast<int>(i), "restaurant_zone_labels",
           visualization_msgs::msg::Marker::TEXT_VIEW_FACING,
           center_x, 0.0, 0.08, 0.0, 0.0, 0.24,
-          color(1.0f, 0.94f, 0.82f), "用餐區"));
+          color(1.0f, 0.94f, 0.82f), "Dining Area"));
     }
 
     visualization_msgs::msg::Marker corridor_lines;
@@ -348,7 +348,7 @@ class LeaseVisualizer final : public rclcpp::Node {
           static_cast<int>(i), "critical_corridor_labels",
           visualization_msgs::msg::Marker::TEXT_VIEW_FACING, lane_x, 0.0,
           0.16, 0.0, 0.0, 0.28, color(1.0f, 0.90f, 0.45f),
-          "關鍵通道 " + std::to_string(i) + "  •  優先通行"));
+          "Critical Corridor " + std::to_string(i) + "  •  Priority Access"));
     }
     array.markers.push_back(std::move(corridor_lines));
 
@@ -356,7 +356,7 @@ class LeaseVisualizer final : public rclcpp::Node {
         0, "restaurant_entry_label",
         visualization_msgs::msg::Marker::TEXT_VIEW_FACING,
         lease_rviz::kMapMinX + 1.2, 0.0, 0.2,
-        0.0, 0.0, 0.22, color(0.70f, 0.96f, 1.0f), "入口"));
+        0.0, 0.0, 0.22, color(0.70f, 0.96f, 1.0f), "Entrance"));
 
     for (size_t i = 0; i < lease_rviz::kObstacles.size(); ++i) {
       const auto &obstacle = lease_rviz::kObstacles[i];
@@ -435,7 +435,7 @@ class LeaseVisualizer final : public rclcpp::Node {
           static_cast<int>(i), "charging_waiting_zone_label",
           visualization_msgs::msg::Marker::TEXT_VIEW_FACING,
           charger.x, charger.y, 0.35, 0.0, 0.0, 0.16,
-          color(0.92f, 0.97f, 1.0f), "待充 " + std::to_string(i)));
+          color(0.92f, 0.97f, 1.0f), "Charging Queue " + std::to_string(i)));
     }
 
     array.markers.push_back(make_marker(

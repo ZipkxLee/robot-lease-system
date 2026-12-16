@@ -78,10 +78,10 @@ function runScenario(name, extraArgs = []) {
       clearTimeout(timer);
       clearTimeout(killTimer);
       active = null;
-      const displayedStdout = (stdoutTruncated ? '[stdout 已截斷，僅顯示最後 65536 字元]\n' : '') + stdout;
-      const displayedStderr = (stderrTruncated ? '[stderr 已截斷，僅顯示最後 8192 字元]\n' : '') + stderr;
+      const displayedStdout = (stdoutTruncated ? '[stdout truncated; showing the last 65536 characters]\n' : '') + stdout;
+      const displayedStderr = (stderrTruncated ? '[stderr truncated; showing the last 8192 characters]\n' : '') + stderr;
       if (timedOut) {
-        resolve({ ok: false, error: '驗證逾時，已要求測試程序停止。',
+        resolve({ ok: false, error: 'Verification timed out; the test process was asked to stop.',
           command, runner_stdout: displayedStdout, runner_stderr: displayedStderr });
         return;
       }
@@ -94,8 +94,8 @@ function runScenario(name, extraArgs = []) {
         }
         resolve({ ...result, command, runner_stdout: displayedStdout, runner_stderr: displayedStderr });
       } catch {
-        resolve({ ok: false, error: stdoutTruncated ? '測試輸出過長，無法判定結果。' :
-          `測試程序失敗或輸出格式錯誤（結束碼 ${code}）。`,
+        resolve({ ok: false, error: stdoutTruncated ? 'Test output is too long to determine the result.' :
+          `The test process failed or returned invalid output (exit code ${code}).`,
           command, runner_stdout: displayedStdout, runner_stderr: displayedStderr });
       }
     });
@@ -108,21 +108,21 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy',
     "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
   if (req.headers.host !== `${HOST}:${PORT}`) {
-    reply(res, 403, { ok: false, error: '請使用 127.0.0.1 開啟此網站。' });
+    reply(res, 403, { ok: false, error: 'Open this website using 127.0.0.1.' });
     return;
   }
   let url;
   try {
     url = new URL(req.url, `http://${HOST}:${PORT}`);
   } catch {
-    reply(res, 400, { ok: false, error: '無效的請求網址。' });
+    reply(res, 400, { ok: false, error: 'Invalid request URL.' });
     return;
   }
   if (req.method === 'GET' && FILES[url.pathname]) {
     const [file, type] = FILES[url.pathname];
     fs.readFile(path.join(__dirname, 'public', file), (error, data) => {
       if (error) {
-        reply(res, 500, { ok: false, error: '無法讀取網站檔案。' });
+        reply(res, 500, { ok: false, error: 'Unable to read website file.' });
         return;
       }
       res.writeHead(200, { 'Content-Type': type });
@@ -140,17 +140,17 @@ const server = http.createServer(async (req, res) => {
     if (req.headers.origin !== `http://${HOST}:${PORT}` ||
         req.headers['content-type'] !== 'application/json' ||
         req.headers['content-length'] !== '0') {
-      reply(res, 403, { ok: false, error: '請從本機展示頁面執行測試。' });
+      reply(res, 403, { ok: false, error: 'Run tests from the local demo page.' });
       return;
     }
     if (active) {
-      reply(res, 409, { ok: false, error: '另一項驗證正在執行，請等待完成。' });
+      reply(res, 409, { ok: false, error: 'Another verification is running. Please wait.' });
       return;
     }
     if (url.pathname.startsWith('/api/run/')) {
       const name = url.pathname.slice('/api/run/'.length);
       if (!SCENARIOS.has(name)) {
-        reply(res, 404, { ok: false, error: '未知的驗證項目。' });
+        reply(res, 404, { ok: false, error: 'Unknown verification scenario.' });
         return;
       }
       const result = await runScenario(name);
@@ -160,18 +160,18 @@ const server = http.createServer(async (req, res) => {
     }
     const match = /^\/api\/control\/(acquire|release)\/([12])\/(\d{1,2})$/.exec(url.pathname);
     if (!match || (match[2] === '1' ? match[3] !== '20' : match[3] !== '15')) {
-      reply(res, 400, { ok: false, error: '僅可操作展示充電樁 20 或展示通道 15。' });
+      reply(res, 400, { ok: false, error: 'Only demo charger 20 or demo channel 15 can be operated.' });
       return;
     }
     const [, action, type, index] = match;
     if (controlLease && Date.now() >= controlLease.forgetAfter) controlLease = null;
     if (action === 'acquire' && controlLease) {
-      reply(res, 409, { ok: false, error: '本網站已有展示租約，請先釋放或等待到期。' });
+      reply(res, 409, { ok: false, error: 'This website already holds a demo lease. Release it or wait for it to expire.' });
       return;
     }
     if (action === 'release' &&
         (!controlLease || controlLease.type !== type || controlLease.index !== index)) {
-      reply(res, 409, { ok: false, error: '本網站沒有此資源的展示租約；不會釋放其他租約。' });
+      reply(res, 409, { ok: false, error: 'This website does not hold a demo lease for this resource; no other lease will be released.' });
       return;
     }
     const args = ['--resource-type', type, '--resource-index', index];
@@ -186,12 +186,12 @@ const server = http.createServer(async (req, res) => {
     reply(res, result.ok ? 200 : 500, result);
     return;
   }
-  reply(res, 404, { ok: false, error: '找不到頁面。' });
+  reply(res, 404, { ok: false, error: 'Page not found.' });
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Lease 展示平台：http://${HOST}:${PORT}`);
-  console.log('僅接受本機連線。Ctrl+C 停止；執行中的隔離測試會先清理。');
+  console.log(`Lease demo server: http://${HOST}:${PORT}`);
+  console.log('Local connections only. Press Ctrl+C to stop; isolated tests will be cleaned up first.');
 });
 
 function shutdown() {

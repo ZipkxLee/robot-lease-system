@@ -95,7 +95,7 @@ test('decrypted evidence is displayed without an unrelated packet summary', () =
       packets: [{ frame: 1, time: '1.0', stream: 1, robot_id: 101, direction: 'client',
         source: '127.0.0.1', destination: '127.0.0.1', opcode: 1, request_id: 1,
         header_hex: 'header', crc: 'aa', calculated_crc: 'aa', crc_valid: true,
-        payload: '認證內容已遮蔽' }],
+        payload: 'Authentication content redacted' }],
     },
   });
   assert.equal(byId('decrypted-evidence').hidden, false);
