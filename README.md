@@ -1,4 +1,4 @@
-# Multi-Delivery-Robot lease Sysytem
+# Multi-Delivery-Robot lease System
 
 [繁體中文](./doc_tw/README.md)
 
