@@ -1,5 +1,6 @@
 #pragma once
 
+// 定義共用的機器人移動間距檢查與讓路位置搜尋。
 #include "lease_rviz/fleet_map.hpp"
 
 #include <array>
@@ -9,6 +10,7 @@
 
 namespace lease_rviz {
 
+// 將機器人位置投影到移動線段，檢查整段路徑是否維持最小安全距離。
 inline bool segment_clear_of_robot(Point start, Point end, Point other) {
   const double dx = end.x - start.x;
   const double dy = end.y - start.y;
@@ -29,6 +31,7 @@ inline bool segment_clear_of_robots(Point start, Point end,
   return true;
 }
 
+// 依固定方向與距離順序搜尋候選位置，並驗證範圍、地圖可通行性及其他機器人間距。
 inline bool find_yield_target(Point start, Point waypoint, uint32_t robot_id,
                               const std::vector<Point> &robots, Point &target,
                               const Rectangle *bounds = nullptr) {

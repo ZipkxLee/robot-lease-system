@@ -1,6 +1,7 @@
 #ifndef LEASE_RVIZ_LEASE_CONTROL_PANEL_HPP
 #define LEASE_RVIZ_LEASE_CONTROL_PANEL_HPP
 
+// RViz 租約控制面板的介面：宣告 UI 控制項、狀態刷新與伺服器操作入口。
 #include <cstdint>
 #include <memory>
 
@@ -27,6 +28,7 @@ class LeaseControlPanel final : public rviz_common::Panel {
   ~LeaseControlPanel() override = default;
 
  private:
+  // 將網路請求與 Qt UI 更新分離，並在背景工作完成後刷新顯示。
   void refresh();
   void start_task(int opcode);
   void set_busy(bool busy);

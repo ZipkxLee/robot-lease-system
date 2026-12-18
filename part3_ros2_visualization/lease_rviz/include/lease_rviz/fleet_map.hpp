@@ -1,5 +1,6 @@
 #pragma once
 
+// 共用餐廳地圖幾何、服務區配置與路徑可通行判定，供模擬器、視覺化及測試使用。
 #include "lease/protocol.h"
 
 #include <algorithm>
@@ -20,6 +21,7 @@ struct Rectangle {
   double max_y;
 };
 
+// 地圖與資源配置常數；服務區邊界同時用於限制機器人與資源的歸屬範圍。
 inline constexpr int kChargerCount = LS_CHARGER_COUNT;
 inline constexpr int kCorridorCount = LS_CORRIDOR_COUNT;
 inline constexpr double kMapMinX = -30.0;
@@ -42,6 +44,7 @@ inline constexpr std::array<double, kServiceZoneCount + 1> kServiceZoneEdges{{
     7.0, 13.0, 19.0, 25.0, 30.0,
 }};
 
+// 將服務區邊界內縮機器人淨空距離，並提供機器人序號和充電器索引的對應。
 inline constexpr Rectangle service_zone(std::size_t zone) {
   return {kServiceZoneEdges[zone] + kRobotClearance,
           kMapMinY + kRobotClearance,
@@ -96,6 +99,7 @@ inline constexpr auto kDiningTableCenters = [] {
   return tables;
 }();
 
+// 桌位配送、餐椅和充電等待區的幾何工具。
 inline constexpr double kTableHalfWidth = 0.50;
 inline constexpr double kTableHalfHeight = 0.40;
 inline constexpr double kChairRadius = 0.22;
@@ -160,6 +164,7 @@ inline bool segment_intersects_rectangle(Point start, Point end,
               rectangle.max_y + padding);
 }
 
+// 對整段移動路徑檢查地圖邊界、障礙物、桌子和椅子，避免只檢查終點造成穿越。
 inline bool is_segment_walkable(Point start, Point end, double extra = 0.0) {
   const double clearance = kRobotClearance + extra;
   for (const Point point : {start, end}) {
@@ -217,6 +222,7 @@ inline int cell_y(double y) {
   return static_cast<int>((y - kMapMinY) / kGridResolution);
 }
 
+// 網格中的可行走判斷會將半格對角線納入淨空，確保整個網格格子都安全。
 inline bool cell_is_walkable(int x, int y) {
   if (x < 0 || x >= kGridWidth || y < 0 || y >= kGridHeight) return false;
   const Point center = cell_center(x, y);
