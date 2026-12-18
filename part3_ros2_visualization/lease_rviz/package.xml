@@ -1,4 +1,5 @@
 <?xml version="1.0"?>
+<!-- ROS 2 套件中繼資料、執行時相依性與 RViz pluginlib 匯出宣告。 -->
 <package format="3">
   <name>lease_rviz</name>
   <version>0.1.0</version>

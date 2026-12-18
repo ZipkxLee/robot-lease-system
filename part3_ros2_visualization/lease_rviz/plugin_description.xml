@@ -1,3 +1,4 @@
+<!-- 將共享函式庫中的 LeaseControlPanel 註冊為 RViz Panel 外掛。 -->
 <library path="lease_rviz_panel">
   <class
     name="lease_rviz/LeaseControlPanel"
