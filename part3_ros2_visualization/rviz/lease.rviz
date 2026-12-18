@@ -1,3 +1,4 @@
+# RViz 預設工作區：租約控制面板、伺服器地圖標記，以及兩台 Nav2 路徑。
 Panels:
   - Class: rviz_common/Displays
     Help Height: 78
